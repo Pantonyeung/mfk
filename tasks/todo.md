@@ -231,7 +231,7 @@ Source closure：MFP Mobile身份 gateway已接同一`AdminSyncStore` Web Sessio
 - [x] Owner mutation route matrix全數403。
 - [x] Pad及Mobile共享身份語意但沒有第二 authority。
 - [x] Customer Guest ordering相關現有測試仍 GREEN。
-- [ ] Review with Owner before browser acceptance／任何部署。
+- [x] Owner於2026-10-05指示繼續Task 9 source closure；browser acceptance／任何部署仍未執行，需按Task 9 pack另行留證。
 
 ## Task 9: 跨 surface credential guard及 acceptance pack
 
@@ -239,17 +239,17 @@ Source closure：MFP Mobile身份 gateway已接同一`AdminSyncStore` Web Sessio
 
 **Acceptance criteria:**
 
-- [ ] Admin、Owner donor、MFP Mobile、Customer source無正式credential寫入localStorage／sessionStorage／IndexedDB／URL／log。
-- [ ] Safari、iPhone Safari、Chrome checklist覆蓋login、continue、reload、second tab、background、logout及forget-device。
-- [ ] Customer member login保持`NOT_WIRED`；Guest flow通過回歸。
+- [x] Admin、Owner donor、MFP Mobile、Customer source無正式credential寫入localStorage／sessionStorage／IndexedDB／URL／log；新增跨surface firewall，並修正Admin員工PIN草稿原本會寫入localStorage嘅漏洞。
+- [x] Safari、iPhone Safari、Chrome checklist覆蓋login、continue、reload、second tab、background、logout及forget-device；實體browser結果全部明確保持`NOT_RUN`。
+- [x] Customer member login保持`NOT_WIRED`；Guest flow通過165項Customer回歸。
 
 **Verification:**
 
-- [ ] `npm --prefix v2admin test`
-- [ ] `npm --prefix v2admin run build`
-- [ ] `npm --prefix v2local test`
-- [ ] `npm --prefix v2local run build`
-- [ ] `npm --prefix v2customer test && npm --prefix v2customer run build`
+- [x] `npm --prefix v2admin test` — 44 files／348 tests PASS。
+- [x] `npm --prefix v2admin run build` — PASS（既有chunk-size warning）。
+- [x] `npm --prefix v2local test` — 421 PASS／1 `PRE_EXISTING_GLOBAL_RED`（Windows CRLF source-string baseline：`smt-owner-print-recovery-a2.test.ts`）；排除該零diff檔案後92 files／419 tests PASS。
+- [x] `npm --prefix v2local run build` — PASS（既有browser externalization及chunk-size warning）。
+- [x] `npm --prefix v2customer test && npm --prefix v2customer run build` — 165 tests PASS；build PASS。
 
 **Dependencies:** Tasks 4–8
 
@@ -262,8 +262,8 @@ Source closure：MFP Mobile身份 gateway已接同一`AdminSyncStore` Web Sessio
 
 ## Checkpoint C: Plan complete
 
-- [ ] Tasks 1–9全部 acceptance完成。
-- [ ] Exact HEAD、changed files、test/build evidence記錄完整。
-- [ ] 未做項目明確標示，Customer membership唔作假 GREEN。
-- [ ] 無 multi-store、SSO、OTP、細粒度 POS RBAC或第二Auth Engine。
-- [ ] 未經另一次Owner授權，不merge、deploy、OTA或production cutover。
+- [x] Tasks 1–9 source acceptance完成；實體browser acceptance仍按pack標示`NOT_RUN`。
+- [x] Exact HEAD、changed files、test/build evidence於Task 9 handoff記錄。
+- [x] 未做項目明確標示，Customer membership保持`NOT_WIRED`，唔作假 GREEN。
+- [x] 無新增multi-store、SSO、OTP、細粒度 POS RBAC或第二Auth Engine。
+- [x] 未merge、deploy、OTA或production cutover；任何後續promotion仍需按現行Owner authority及exact identity留證。
