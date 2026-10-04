@@ -30,6 +30,10 @@ public final class FormalBusinessCommandContract {
     public static final String RESULT = "mfp.store-kernel.submission.result.v1";
     public static final String CHECKOUT_VALIDATION = "mfp.checkout.validation.request.v1";
     public static final String CHECKOUT_VALIDATION_RESULT = "mfp.checkout.validation.result.v1";
+    public static final String ORDER_READ = "mfp.canonical-order.read.request.v1";
+    public static final String ORDER_READ_RESULT = "mfp.canonical-order.read.result.v1";
+    public static final String ORDERS_READ = "mfp.order-operations.orders.read.request.v1";
+    public static final String ORDERS_READ_RESULT = "mfp.order-operations.orders.read.result.v1";
     public static final String PRICING_DEPENDENCY_MISSING = "FORMAL_PRICING_AUTHORITY_DEPENDENCY_MISSING";
     public static final String TENDER_DEPENDENCY_MISSING = "FORMAL_TENDER_AUTHORITY_DEPENDENCY_MISSING";
 
@@ -38,6 +42,8 @@ public final class FormalBusinessCommandContract {
     private static final Set<String> COMMAND_FIELDS;
     private static final Set<String> READ_FIELDS;
     private static final Set<String> CHECKOUT_VALIDATION_FIELDS;
+    private static final Set<String> ORDER_READ_FIELDS;
+    private static final Set<String> ORDERS_READ_FIELDS;
     private static final Map<String, String> COMMAND_DEPENDENCIES;
 
     static {
@@ -72,6 +78,14 @@ public final class FormalBusinessCommandContract {
         );
         CHECKOUT_VALIDATION_FIELDS = Collections.unmodifiableSet(checkoutValidationFields);
 
+        final Set<String> orderReadFields = new LinkedHashSet<>();
+        Collections.addAll(orderReadFields, "protocolVersion", "type", "requestId", "storeId", "orderId");
+        ORDER_READ_FIELDS = Collections.unmodifiableSet(orderReadFields);
+
+        final Set<String> ordersReadFields = new LinkedHashSet<>();
+        Collections.addAll(ordersReadFields, "protocolVersion", "type", "requestId", "storeId");
+        ORDERS_READ_FIELDS = Collections.unmodifiableSet(ordersReadFields);
+
         final Map<String, String> commands = new LinkedHashMap<>();
         commands.put("CHECKOUT_PAYMENT_CONFIRM", PRICING_DEPENDENCY_MISSING);
         commands.put("ORDER_FULFILLMENT_SET", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
@@ -98,7 +112,11 @@ public final class FormalBusinessCommandContract {
     private FormalBusinessCommandContract() { }
 
     public static boolean isFormalType(String type) {
-        return COMMAND.equals(type) || SUBMISSION_READ.equals(type) || CHECKOUT_VALIDATION.equals(type);
+        return COMMAND.equals(type)
+            || SUBMISSION_READ.equals(type)
+            || CHECKOUT_VALIDATION.equals(type)
+            || ORDER_READ.equals(type)
+            || ORDERS_READ.equals(type);
     }
 
     public static Set<String> commandTypes() {
@@ -151,6 +169,29 @@ public final class FormalBusinessCommandContract {
             requiredIdentifier(request, "deviceId", "FORMAL_SUBMISSION_READ_DEVICE_ID_INVALID"),
             requiredIdentifier(request, "staffSessionRef", "FORMAL_SUBMISSION_READ_STAFF_SESSION_INVALID"),
             requiredIdentifier(request, "submissionId", "FORMAL_SUBMISSION_READ_SUBMISSION_ID_INVALID")
+        );
+    }
+
+    public static CanonicalOrderReadRequest parseCanonicalOrderRead(String rawMessage) throws JSONException {
+        final JSONObject request = parseEnvelope(rawMessage);
+        rejectAggregateInjection(request);
+        requireExactFields(request, ORDER_READ_FIELDS, "FORMAL_ORDER_READ_FIELD_UNSUPPORTED");
+        requireProtocolAndType(request, ORDER_READ);
+        return new CanonicalOrderReadRequest(
+            requiredIdentifier(request, "requestId", "FORMAL_ORDER_READ_REQUEST_ID_INVALID"),
+            requiredIdentifier(request, "storeId", "FORMAL_ORDER_READ_STORE_ID_INVALID"),
+            requiredIdentifier(request, "orderId", "FORMAL_ORDER_READ_ORDER_ID_INVALID")
+        );
+    }
+
+    public static CanonicalOrdersReadRequest parseCanonicalOrdersRead(String rawMessage) throws JSONException {
+        final JSONObject request = parseEnvelope(rawMessage);
+        rejectAggregateInjection(request);
+        requireExactFields(request, ORDERS_READ_FIELDS, "FORMAL_ORDERS_READ_FIELD_UNSUPPORTED");
+        requireProtocolAndType(request, ORDERS_READ);
+        return new CanonicalOrdersReadRequest(
+            requiredIdentifier(request, "requestId", "FORMAL_ORDERS_READ_REQUEST_ID_INVALID"),
+            requiredIdentifier(request, "storeId", "FORMAL_ORDERS_READ_STORE_ID_INVALID")
         );
     }
 
@@ -358,6 +399,28 @@ public final class FormalBusinessCommandContract {
             this.deviceId = deviceId;
             this.staffSessionRef = staffSessionRef;
             this.submissionId = submissionId;
+        }
+    }
+
+    public static final class CanonicalOrderReadRequest {
+        public final String requestId;
+        public final String storeId;
+        public final String orderId;
+
+        CanonicalOrderReadRequest(String requestId, String storeId, String orderId) {
+            this.requestId = requestId;
+            this.storeId = storeId;
+            this.orderId = orderId;
+        }
+    }
+
+    public static final class CanonicalOrdersReadRequest {
+        public final String requestId;
+        public final String storeId;
+
+        CanonicalOrdersReadRequest(String requestId, String storeId) {
+            this.requestId = requestId;
+            this.storeId = storeId;
         }
     }
 
