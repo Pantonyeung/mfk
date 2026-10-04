@@ -12,6 +12,7 @@ import {
   isMfpDiningWarning,
   mfpOrderLane,
   type MfpCanonicalOrder,
+  type MfpCanonicalOrdersReadModel,
   type MfpFormalOrderCheckoutPart,
   type MfpOrderLane,
   type MfpOrderOperation,
@@ -130,8 +131,8 @@ function OrderDetail({order,tenders,onOperation,onSplit,printSession,surface}:{
   </aside>;
 }
 
-function OrdersWorkspace({surface,model,tenders,onOperation,onSplit,printSession}:{
-  surface:MfpOrderingSurface;model:MfpOrderOperationsReadModel;tenders:readonly MfpTenderConfig[];
+export function MfpOrdersWorkspace({surface,model,tenders,onOperation,onSplit,printSession}:{
+  surface:MfpOrderingSurface;model:MfpCanonicalOrdersReadModel;tenders:readonly MfpTenderConfig[];
   onOperation:(operation:MfpOrderOperation)=>void;onSplit:(order:MfpCanonicalOrder)=>void;printSession?:MfpPrintHardwareSession;
 }){
   const [lane,setLane]=useState<MfpOrderLane>('DIRECT');
@@ -227,7 +228,7 @@ export function MfpOrderOperationsWorkspace({surface,page,model,tenders,operatio
 }){
   const [splitOrder,setSplitOrder]=useState<MfpCanonicalOrder|null>(null);
   return <><section className="mfp-order-operations" data-order-operations-contract="SHARED_PAD_MOBILE">
-    {page==='ORDERS'?<OrdersWorkspace surface={surface} model={model} tenders={tenders} onOperation={onOperation} onSplit={setSplitOrder} printSession={printSession}/>:null}
+    {page==='ORDERS'?<MfpOrdersWorkspace surface={surface} model={model} tenders={tenders} onOperation={onOperation} onSplit={setSplitOrder} printSession={printSession}/>:null}
     {page==='DINING'?<DiningWorkspace surface={surface} model={model} pendingIntent={pendingDiningIntent} onOperation={onOperation} onSplit={setSplitOrder} onReturnToOrdering={onReturnToOrdering} printSession={printSession}/>:null}
     {page==='AVAILABILITY'?<AvailabilityWorkspace surface={surface} model={model} onOperation={onOperation}/>:null}
     {page==='MORE'?<MfpMoreWorkspace model={model} onTool={onTool}/>:null}
