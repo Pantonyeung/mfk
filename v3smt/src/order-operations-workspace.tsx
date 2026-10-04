@@ -130,21 +130,21 @@ function OrderDetail({order,tenders,onOperation,onSplit,printSession,surface}:{
   </aside>;
 }
 
-function OrdersWorkspace({surface,model,tenders,onOperation,onSplit,printSession}:{
-  surface:MfpOrderingSurface;model:MfpOrderOperationsReadModel;tenders:readonly MfpTenderConfig[];
+export function MfpOrdersWorkspace({surface,orders,readAt,tenders,onOperation,onSplit,printSession}:{
+  surface:MfpOrderingSurface;orders:readonly MfpCanonicalOrder[];readAt:string;tenders:readonly MfpTenderConfig[];
   onOperation:(operation:MfpOrderOperation)=>void;onSplit:(order:MfpCanonicalOrder)=>void;printSession?:MfpPrintHardwareSession;
 }){
   const [lane,setLane]=useState<MfpOrderLane>('DIRECT');
   const [source,setSource]=useState('');
   const [tender,setTender]=useState('');
-  const filtered=filterMfpOrders(model.orders,{...(source?{source}:{}),...(tender?{tenderId:tender}:{})});
-  const [selectedId,setSelectedId]=useState(model.orders[0]?.orderId??'');
-  const selected=model.orders.find(order=>order.orderId===selectedId)??model.orders[0]??null;
-  const sources=[...new Set(model.orders.map(order=>order.source))];
-  const tenderIds=[...new Set(model.orders.map(order=>order.effectiveTenderId))];
+  const filtered=filterMfpOrders(orders,{...(source?{source}:{}),...(tender?{tenderId:tender}:{})});
+  const [selectedId,setSelectedId]=useState(orders[0]?.orderId??'');
+  const selected=orders.find(order=>order.orderId===selectedId)??orders[0]??null;
+  const sources=[...new Set(orders.map(order=>order.source))];
+  const tenderIds=[...new Set(orders.map(order=>order.effectiveTenderId))];
   const lanes=surface==='MFP_MOBILE'?[lane]:(['DIRECT','OWN_PLATFORM','THIRD_PARTY'] as const);
   return <section className={`mfp-orders-workspace ${surface==='MFP_MOBILE'?'mobile':''}`} data-order-operations-surface={surface}>
-    <header><div><small>訂單工作台</small><h1>訂單</h1></div><p>更新時間 {new Date(model.readAt).toLocaleTimeString('zh-HK')}</p></header>
+    <header><div><small>訂單工作台</small><h1>訂單</h1></div><p>更新時間 {new Date(readAt).toLocaleTimeString('zh-HK')}</p></header>
     <div className="mfp-order-filters"><label>訂單來源<select value={source} onChange={event=>setSource(event.target.value)}><option value="">全部</option>{sources.map(value=><option key={value}>{value}</option>)}</select></label><span>→</span><label>付款方式<select value={tender} onChange={event=>setTender(event.target.value)}><option value="">全部</option>{tenderIds.map(value=><option key={value}>{value}</option>)}</select></label></div>
     {surface==='MFP_MOBILE'?<div className="mfp-mobile-lane-tabs" role="tablist">{(['DIRECT','OWN_PLATFORM','THIRD_PARTY'] as const).map(value=><button type="button" role="tab" key={value} aria-selected={lane===value} onClick={()=>setLane(value)}>{laneLabels[value]}</button>)}</div>:null}
     <div className="mfp-orders-layout">{selected?<OrderDetail order={selected} tenders={tenders} onOperation={onOperation} onSplit={onSplit} printSession={printSession} surface={surface}/>:<p>未有訂單</p>}<div className="mfp-order-lanes">{lanes.map(value=><section key={value} className="mfp-order-lane"><header><h2>{laneLabels[value]}</h2><span>{filtered.filter(order=>mfpOrderLane(order.source)===value).length}</span></header><div>{filtered.filter(order=>mfpOrderLane(order.source)===value).map(order=><OrderCard key={order.orderId} order={order} selected={selected?.orderId===order.orderId} onSelect={()=>setSelectedId(order.orderId)}/>)}</div></section>)}</div></div>
@@ -227,7 +227,7 @@ export function MfpOrderOperationsWorkspace({surface,page,model,tenders,operatio
 }){
   const [splitOrder,setSplitOrder]=useState<MfpCanonicalOrder|null>(null);
   return <><section className="mfp-order-operations" data-order-operations-contract="SHARED_PAD_MOBILE">
-    {page==='ORDERS'?<OrdersWorkspace surface={surface} model={model} tenders={tenders} onOperation={onOperation} onSplit={setSplitOrder} printSession={printSession}/>:null}
+    {page==='ORDERS'?<MfpOrdersWorkspace surface={surface} orders={model.orders} readAt={model.readAt} tenders={tenders} onOperation={onOperation} onSplit={setSplitOrder} printSession={printSession}/>:null}
     {page==='DINING'?<DiningWorkspace surface={surface} model={model} pendingIntent={pendingDiningIntent} onOperation={onOperation} onSplit={setSplitOrder} onReturnToOrdering={onReturnToOrdering} printSession={printSession}/>:null}
     {page==='AVAILABILITY'?<AvailabilityWorkspace surface={surface} model={model} onOperation={onOperation}/>:null}
     {page==='MORE'?<MfpMoreWorkspace model={model} onTool={onTool}/>:null}
