@@ -151,7 +151,7 @@ export function MfpOrdersWorkspace({surface,orders,readAt,tenders,onOperation,on
   </section>;
 }
 
-function SplitCheckoutPanel({order,onSubmit,onClose}:{order:MfpCanonicalOrder;onSubmit:(part:MfpFormalOrderCheckoutPart)=>void;onClose:()=>void}){
+export function MfpSplitCheckoutPanel({order,onSubmit,onClose}:{order:MfpCanonicalOrder;onSubmit:(part:MfpFormalOrderCheckoutPart)=>void;onClose:()=>void}){
   const plan=useMemo(()=>createMfpSplitCheckoutPlan(order),[order]);
   const [selected,setSelected]=useState<string[]>([]);
   const toggle=(unitId:string)=>setSelected(current=>current.includes(unitId)?current.filter(id=>id!==unitId):[...current,unitId]);
@@ -232,5 +232,5 @@ export function MfpOrderOperationsWorkspace({surface,page,model,tenders,operatio
     {page==='AVAILABILITY'?<AvailabilityWorkspace surface={surface} model={model} onOperation={onOperation}/>:null}
     {page==='MORE'?<MfpMoreWorkspace model={model} onTool={onTool}/>:null}
     {operationStatus?<output className="mfp-operation-status" aria-live="polite">{operationStatus}</output>:null}
-  </section>{splitOrder?<SplitCheckoutPanel order={splitOrder} onSubmit={onSplitCheckout} onClose={()=>setSplitOrder(null)}/>:null}</>;
+  </section>{splitOrder?<MfpSplitCheckoutPanel order={splitOrder} onSubmit={onSplitCheckout} onClose={()=>setSplitOrder(null)}/>:null}</>;
 }
