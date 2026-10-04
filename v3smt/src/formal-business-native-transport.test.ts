@@ -1,6 +1,7 @@
 import {describe,expect,it,vi} from 'vitest';
 
 import {
+  createMfpCanonicalOrderNativeAuthority,
   createMfpFormalBusinessNativeTransport,
   createMfpFormalCheckoutNativeAuthority,
 } from './formal-business-native-transport.ts';
@@ -230,5 +231,90 @@ describe('formal native protocol isolation',()=>{
     const value=harness();const pending=value.transport.submitCommand(command);
     value.reply({type:'unrelated.failure',status:'failed',errorCode:'FOREIGN_FAILURE'});value.reply({});
     await expect(pending).resolves.toMatchObject({state:'REJECTED',rejectionCode:'EXPECTED_REVISION_STALE'});
+  });
+});
+
+
+describe('MFK POS canonical order native read wiring',()=>{
+  const canonicalOrder={
+    orderId:'ORDER-1',displayNumber:'001',source:'WALK_IN',createdAt:'2026-10-04T10:00:00.000Z',
+    revision:3,lifecycleState:'ACTIVE',fulfillmentState:'IN_PROGRESS',effectiveTenderId:'CASH',
+    recognizedAmountMinor:5000,outstandingAmountMinor:0,refundableAmountMinor:5000,serviceMode:'TAKEAWAY',
+    items:[{lineId:'LINE-1',productId:'P1',name:'飯團',quantity:1,unitMinor:5000,options:['少飯'],combo:'A餐'}],
+    adjustments:[],
+  } as const;
+
+  it('reads a bounded authenticated list and preserves canonical money/options/combo snapshot',async()=>{
+    let listener:(event:{data:unknown})=>void=()=>{};
+    const posted:Record<string,unknown>[]=[];
+    const bridge:MfpNativeBridge={
+      addEventListener(_type,value){listener=value;},removeEventListener(){},
+      postMessage(raw){
+        const request=JSON.parse(raw) as Record<string,unknown>;posted.push(request);
+        queueMicrotask(()=>listener({data:JSON.stringify({
+          protocolVersion:1,type:'mfp.store-kernel.orders.list.result.v1',schema:'mfp.canonical-orders.list.v1',
+          requestId:request.requestId,storeId:'MF01',readAt:'2026-10-04T10:01:00.000Z',orders:[canonicalOrder],
+        })}));
+      },
+    };
+    const authority=createMfpCanonicalOrderNativeAuthority({
+      identity:()=>({storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01'}),listLimit:100,
+    },environment(bridge));
+
+    await expect(authority.readOrders()).resolves.toMatchObject({
+      storeId:'MF01',orders:[{orderId:'ORDER-1',revision:3,recognizedAmountMinor:5000,
+        items:[{options:['少飯'],combo:'A餐'}]}],
+    });
+    expect(posted[0]).toEqual({
+      protocolVersion:1,type:'mfp.store-kernel.orders.list.v1',requestId:'mfp-order-read-request-1',
+      storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01',limit:100,
+    });
+  });
+
+  it('reads exact detail, returns missing honestly, and never posts from public browser mode',async()=>{
+    let listener:(event:{data:unknown})=>void=()=>{};
+    let found=true;
+    const bridge:MfpNativeBridge={
+      addEventListener(_type,value){listener=value;},removeEventListener(){},
+      postMessage(raw){
+        const request=JSON.parse(raw) as Record<string,unknown>;
+        queueMicrotask(()=>listener({data:JSON.stringify({
+          protocolVersion:1,type:'mfp.store-kernel.order.read.result.v1',schema:'mfp.canonical-order.read.v1',
+          requestId:request.requestId,storeId:'MF01',orderId:request.orderId,found,
+          order:found?canonicalOrder:null,
+        })}));
+      },
+    };
+    const identity=()=>({storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01'});
+    const authority=createMfpCanonicalOrderNativeAuthority({identity},environment(bridge));
+    await expect(authority.readOrder('ORDER-1')).resolves.toMatchObject({orderId:'ORDER-1',effectiveTenderId:'CASH'});
+    found=false;
+    await expect(authority.readOrder('ORDER-MISSING')).resolves.toBeNull();
+
+    const publicBridge={postMessage:vi.fn()};
+    const publicAuthority=createMfpCanonicalOrderNativeAuthority(
+      {identity},
+      {...environment(publicBridge),currentUrl:()=>new URL('https://mfp.example.com/')},
+    );
+    await expect(publicAuthority.readOrders()).rejects.toThrow('MFP_NATIVE_READ_DISABLED_PUBLIC');
+    expect(publicBridge.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on cross-store list response instead of accepting another store identity',async()=>{
+    let listener:(event:{data:unknown})=>void=()=>{};
+    const bridge:MfpNativeBridge={
+      addEventListener(_type,value){listener=value;},removeEventListener(){},
+      postMessage(raw){
+        const request=JSON.parse(raw);
+        queueMicrotask(()=>listener({data:JSON.stringify({
+          protocolVersion:1,type:'mfp.store-kernel.orders.list.result.v1',schema:'mfp.canonical-orders.list.v1',
+          requestId:request.requestId,storeId:'MF02',readAt:'2026-10-04T10:01:00.000Z',orders:[],
+        })}));
+      },
+    };
+    const authority=createMfpCanonicalOrderNativeAuthority({
+      identity:()=>({storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01'}),
+    },environment(bridge));
+    await expect(authority.readOrders()).rejects.toThrow('MFP_ORDER_LIST_READBACK_INVALID');
   });
 });
