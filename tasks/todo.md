@@ -1,0 +1,265 @@
+# identity-session R1 task list
+
+Spec：`SPEC-identity-session.md`  
+Plan：`tasks/plan.md`
+
+## Task 1: 建立共享單店 Session contract 及 RED guards
+
+**Description:** 新增只包含安全 Session View、狀態、actor role、MF01 binding、24 小時 lifetime validation 嘅共享合約；先以測試鎖死 token fields、`MULTI_STORE` 同超長 Session。
+
+**Acceptance criteria:**
+
+- [ ] Contract 只接受 `ADMIN | OWNER_READ_ONLY | MFP_OPERATOR | CUSTOMER` 及 `MF01`。
+- [ ] 大於 24 小時、無效時間、unknown role、跨店 identity 全部 fail closed。
+- [ ] Safe Session View schema 不包含 token、password、PIN、proof 或 cookie value。
+
+**Verification:**
+
+- [ ] `npm --prefix v2admin test -- src/identity-session-contract.test.ts`
+- [ ] `npm --prefix v2admin run build`
+- [ ] `git diff --check`
+
+**Dependencies:** None
+
+**Files likely touched:**
+
+- `contracts/identity-session-v1.ts`
+- `v2admin/src/identity-session-contract.test.ts`
+
+**Estimated scope:** Small
+
+## Task 2: 實作 24 小時 HttpOnly Web Session vertical slice
+
+**Description:** 在現有 canonical Worker session storage 上改成 24 小時 server session及 `__Host-mfk_session` cookie；建立 login、readback、logout，先保留 remembered device 未接。
+
+**Acceptance criteria:**
+
+- [ ] Login 成功回 Set-Cookie，具 `Secure; HttpOnly; SameSite=Lax; Path=/`，沒有 `Domain`。
+- [ ] Session ID 輪替並只以 hash 保存；24 小時後 readback 為 401。
+- [ ] Logout 撤銷 server record及過期 cookie；Login使用共享rate limit、mutation驗證Origin／CSRF，錯誤回應不洩漏帳戶存在與否。
+
+**Verification:**
+
+- [ ] `npm --prefix v2admin test -- src/identity-session-worker.test.ts src/hosting-h1.test.ts`
+- [ ] `npm --prefix v2admin run build`
+- [ ] Source scan 無新 `x-mfk-*-session` client contract。
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+
+- `v2admin/worker.ts`
+- `v2admin/src/identity-session-worker.test.ts`
+- `v2admin/src/hosting-h1.test.ts`
+
+**Estimated scope:** Medium
+
+## Task 3: 實作 remembered-device exchange、rotation 及 revoke
+
+**Description:** 在相同 canonical Worker authority 加入獨立 remembered-device credential；只可換取新 Session，不可直接授權業務 mutation。
+
+**Acceptance criteria:**
+
+- [ ] Remember cookie具安全 flags、90 日 hard max、server只存 hash。
+- [ ] 每次 Continue 成功都輪替 credential；舊值重播為 401。
+- [ ] Forget device、actor停用、credential改動及角色改動撤銷 remembered record。
+
+**Verification:**
+
+- [ ] `npm --prefix v2admin test -- src/identity-session-worker.test.ts`
+- [ ] `npm --prefix v2admin run build`
+- [ ] Focused test證明 remembered credential不能直接通過 protected mutation。
+
+**Dependencies:** Task 2
+
+**Files likely touched:**
+
+- `v2admin/worker.ts`
+- `v2admin/src/identity-session-worker.test.ts`
+
+**Estimated scope:** Medium
+
+## Checkpoint A: Contract and authority
+
+- [ ] Tasks 1–3 focused tests GREEN。
+- [ ] Admin build GREEN。
+- [ ] Cookie、expiry、rotation、logout、revoke行為已鎖。
+- [ ] Review exact diff；未開始 Client migration，未部署。
+
+## Task 4: Admin 接入 Login、Continue、Readback、Logout
+
+**Description:** 重組 Admin browser session client，只保存 safe Session View；用 cookie credentials + canonical readback 驅動畫面，移除 localStorage sessionToken。
+
+**Acceptance criteria:**
+
+- [ ] 首次登入、remembered Continue、refresh、logout狀態可由 readback重建。
+- [ ] localStorage／sessionStorage／IndexedDB完全沒有正式 Web Session credential。
+- [ ] Safari reload及第二 tab不再依靠舊 browser token判斷身份。
+
+**Verification:**
+
+- [ ] `npm --prefix v2admin test -- src/admin-canonical-normal-browser.test.ts src/admin-canonical-browser.test.ts`
+- [ ] `npm --prefix v2admin run build`
+- [ ] Manual local browser：login → reload → logout → continue。
+
+**Dependencies:** Task 3
+
+**Files likely touched:**
+
+- `v2admin/src/admin-browser-session.ts`
+- `v2admin/src/AdminCanonicalBootstrap.tsx`
+- `v2admin/src/admin-canonical-normal-browser.test.ts`
+- `v2admin/src/admin-canonical-browser.test.ts`
+
+**Estimated scope:** Medium
+
+## Task 5: 清除 Admin 下游 custom token headers
+
+**Description:** 將 Admin query、sync及Keeta proxy client改為 cookie transport，保留原有 canonical readback／retry語意，並新增 source firewall 防止 sessionToken復活。
+
+**Acceptance criteria:**
+
+- [ ] query、sync、Keeta client不再讀 browser sessionToken或發 `x-mfk-admin-session`。
+- [ ] 401只觸發一次 canonical session readback；不以舊 token盲目重試。
+- [ ] Keeta credential及 provider contract完全不變。
+
+**Verification:**
+
+- [ ] `npm --prefix v2admin test -- src/migration-firewall.test.ts src/keeta-admin-proxy.test.ts`
+- [ ] `npm --prefix v2admin run build`
+- [ ] `rg -n "sessionToken|x-mfk-admin-session" v2admin/src` 只餘明確 migration test／禁止字串。
+
+**Dependencies:** Task 4
+
+**Files likely touched:**
+
+- `v2admin/src/admin-query-client.ts`
+- `v2admin/src/admin-sync-client.ts`
+- `v2admin/src/keeta-live-client.ts`
+- `v2admin/src/migration-firewall.test.ts`
+- `v2admin/src/keeta-admin-proxy.test.ts`
+
+**Estimated scope:** Medium
+
+## Task 6: 鎖死 Owner server read-only boundary
+
+**Description:** Owner 使用同一 Web Session authority，但只可讀報表、歷史、同步及診斷；所有舊 Owner mutation route在 Server fail closed。
+
+**Acceptance criteria:**
+
+- [ ] Owner safe Session View role固定為 `OWNER_READ_ONLY`。
+- [ ] Owner read routes成功；sellability、planning、config、publish及其他 mutation一律 `403 OWNER_READ_ONLY`。
+- [ ] 改 UI payload、role或storeId不能提升權限。
+
+**Verification:**
+
+- [ ] `npm --prefix v2admin test -- src/identity-session-worker.test.ts`
+- [ ] `npm --prefix v2admin run build`
+- [ ] Route matrix test列出並拒絕每個 Owner mutation endpoint。
+
+**Dependencies:** Task 3
+
+**Files likely touched:**
+
+- `v2admin/worker.ts`
+- `v2admin/src/identity-session-worker.test.ts`
+
+**Estimated scope:** Medium
+
+## Task 7: MFP Pad local 24 小時 operator session
+
+**Description:** 收窄現有 staff auth：保留不保存 PIN、reload恢復與snapshot revalidation；加入 issuedAt／expiresAt及粗粒度 POS 使用權。
+
+**Acceptance criteria:**
+
+- [ ] 已驗證 operator reload可恢復，storage不含 PIN／proof／Cloud token。
+- [ ] 24 小時後清除；disabled staff在snapshot apply後立即清除。
+- [ ] Active MFP operator可使用V1 POS；唔新增Manager-only feature matrix。
+
+**Verification:**
+
+- [ ] `npm --prefix v2local test -- src/runtime/staff-auth.test.ts src/presentation/staff-auth-ui.test.tsx`
+- [ ] `npm --prefix v2local run build`
+- [ ] Focused time-boundary test覆蓋23:59:59及24:00:00。
+
+**Dependencies:** Task 1
+
+**Files likely touched:**
+
+- `v2local/src/runtime/staff-auth.ts`
+- `v2local/src/runtime/staff-auth.test.ts`
+- `v2local/src/presentation/StaffAuthGate.tsx`
+- `v2local/src/presentation/staff-auth-ui.test.tsx`
+
+**Estimated scope:** Medium
+
+## Task 8: MFP Mobile public auth gateway
+
+**Description:** 在現有 public MFP Worker以service binding／canonical request接同一 Session authority；acceptance token只保護preview，唔再冒充staff identity。
+
+**Acceptance criteria:**
+
+- [ ] Mobile可login／continue／readback／logout，並得到safe Session View。
+- [ ] Gateway不保存帳戶、PIN、password或第二份Session authority。
+- [ ] expired／revoked／unknown及未授權裝置在任何正式 Store Kernel submit前fail closed。
+
+**Verification:**
+
+- [ ] `npm --prefix v2local test -- src/runtime/mfp-mobile-session.test.ts`
+- [ ] `npm --prefix v2local run build`
+- [ ] Worker/config source guard證明 acceptance token != staff session。
+
+**Dependencies:** Tasks 2–3
+
+**Files likely touched:**
+
+- `v2local/web-acceptance-worker.ts`
+- `v2local/wrangler.web-acceptance.jsonc`
+- `v2local/src/runtime/mfp-mobile-session.ts`
+- `v2local/src/runtime/mfp-mobile-session.test.ts`
+
+**Estimated scope:** Medium
+
+## Checkpoint B: Surface integration
+
+- [ ] Tasks 4–8 focused tests GREEN。
+- [ ] `v2admin`及`v2local` build GREEN。
+- [ ] Owner mutation route matrix全數403。
+- [ ] Pad及Mobile共享身份語意但沒有第二 authority。
+- [ ] Customer Guest ordering相關現有測試仍 GREEN。
+- [ ] Review with Owner before browser acceptance／任何部署。
+
+## Task 9: 跨 surface credential guard及 acceptance pack
+
+**Description:** 加入一個窄範圍 regression guard，掃描 Web clients嘅client-readable credential persistence；整理本地browser acceptance步驟，唔在此task部署production。
+
+**Acceptance criteria:**
+
+- [ ] Admin、Owner donor、MFP Mobile、Customer source無正式credential寫入localStorage／sessionStorage／IndexedDB／URL／log。
+- [ ] Safari、iPhone Safari、Chrome checklist覆蓋login、continue、reload、second tab、background、logout及forget-device。
+- [ ] Customer member login保持`NOT_WIRED`；Guest flow通過回歸。
+
+**Verification:**
+
+- [ ] `npm --prefix v2admin test`
+- [ ] `npm --prefix v2admin run build`
+- [ ] `npm --prefix v2local test`
+- [ ] `npm --prefix v2local run build`
+- [ ] `npm --prefix v2customer test && npm --prefix v2customer run build`
+
+**Dependencies:** Tasks 4–8
+
+**Files likely touched:**
+
+- `v2admin/src/identity-session-storage-firewall.test.ts`
+- `docs/implementation/MFK_IDENTITY_SESSION_R1_ACCEPTANCE.md`
+
+**Estimated scope:** Small
+
+## Checkpoint C: Plan complete
+
+- [ ] Tasks 1–9全部 acceptance完成。
+- [ ] Exact HEAD、changed files、test/build evidence記錄完整。
+- [ ] 未做項目明確標示，Customer membership唔作假 GREEN。
+- [ ] 無 multi-store、SSO、OTP、細粒度 POS RBAC或第二Auth Engine。
+- [ ] 未經另一次Owner授權，不merge、deploy、OTA或production cutover。

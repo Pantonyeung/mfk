@@ -1,32 +1,33 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_SPEC_R1",
-  "base_sha": "5b107a08e38b75ec210d0378bece33a5ca63f7b6",
+  "capability": "MFK_IDENTITY_SESSION_PLAN_R1",
+  "base_sha": "2f78b83bff28fdb8fc7ca929fd60f624e5266b49",
   "root_control": "#22",
-  "product_control": "OWNER_APPROVED_SINGLE_STORE_CAPABILITY_MAP_2026_10_04",
+  "product_control": "OWNER_APPROVED_IDENTITY_SESSION_SPEC_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "SPEC-identity-session.md"
+    "tasks/plan.md",
+    "tasks/todo.md"
   ],
-  "authority_impact": "DOCUMENTS_ONLY_IDENTITY_SESSION_SPEC; NO_RUNTIME_AUTHORITY_CHANGE_IN_THIS_CANDIDATE",
+  "authority_impact": "DOCUMENTS_ONLY_IDENTITY_SESSION_PLAN; NO_RUNTIME_AUTHORITY_CHANGE_IN_THIS_CANDIDATE",
   "persistence_impact": "NONE",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
   "production_routing_impact": "NONE_IN_THIS_DOCS_ONLY_CANDIDATE",
   "expected_behavior_change": [
-    "A 24-hour web session and separate rotating remembered-device credential are specified.",
-    "Admin, read-only Owner, MFP operator and Customer coarse authorization boundaries are specified.",
-    "Existing V2 and V3 identity resources are classified as keep, repair, recompose or drop.",
-    "Client-readable web session token persistence and multi-store identity scope are prohibited."
+    "The approved identity-session specification is decomposed into nine dependency-ordered implementation tasks.",
+    "Each task has bounded files, acceptance criteria and focused verification.",
+    "Server authority lands before Admin, Owner, MFP Pad and MFP Mobile clients.",
+    "Customer guest launch remains green while member credential authority is explicitly deferred."
   ],
   "non_goals": [
     "No runtime source change.",
-    "No implementation plan or runtime code in this specification candidate.",
+    "No runtime code in this planning candidate.",
     "No deploy, OTA, merge or production routing change.",
     "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
     "No customer registration, password recovery, OTP, SSO or multi-store identity platform."
   ],
-  "rollback_sha": "5b107a08e38b75ec210d0378bece33a5ca63f7b6",
+  "rollback_sha": "2f78b83bff28fdb8fc7ca929fd60f624e5266b49",
   "severity": "SOFT_BLOCK"
 }
