@@ -1,34 +1,32 @@
 {
   "version": 1,
-  "capability": "MFK_UNIFIED_SURFACES_R1_AUTHORITY_2026_10_02",
-  "base_sha": "6862038da1ac1ab9d0846d3d05a44c933d41f662",
+  "capability": "MFK_SINGLE_STORE_SCOPE_LOCK_R1",
+  "base_sha": "2e32fb87b2c84801b11a5ea6b2102a00f2a3104c",
   "root_control": "#22",
-  "product_control": "#627",
+  "product_control": "OWNER_CONVERSATION_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "COMMANDER_CURRENT.md",
-    "HANDOFF_CURRENT.md",
-    "docs/governance/MFK_UNIFIED_SURFACES_R1_AUTHORITY_2026-10-02.md",
-    "docs/handoff/2026-10-02_smt_unified_surfaces_proposal.md"
+    "MFK_SINGLE_STORE_CAPABILITY_MAP_R1.md"
   ],
-  "authority_impact": "DOCUMENTS_ONLY_OWNER_AUTHORITY_UPDATE; SUPERSEDES_2026_09_30_V3_ONLY_EXECUTION_RESTRICTION_FOR_UNIFIED_SURFACES_R1; NO_RUNTIME_AUTHORITY_CHANGE_IN_THIS_CANDIDATE",
+  "authority_impact": "DOCUMENTS_ONLY_SINGLE_STORE_PRODUCT_SCOPE_LOCK; NO_RUNTIME_AUTHORITY_CHANGE_IN_THIS_CANDIDATE",
   "persistence_impact": "NONE",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
   "production_routing_impact": "NONE_IN_THIS_DOCS_ONLY_CANDIDATE",
   "expected_behavior_change": [
-    "Commander and handoff entry points recognize Unified Surfaces R1 as the current Owner-locked execution program.",
-    "The prior SMT unified-surfaces proposal is explicitly superseded as execution authority.",
-    "PR #627 acceptance deployment PROMOTE authority is recorded while final merge/cutover/OTA/decommission remain separately gated.",
-    "The 2026-09-30 V3-only/no-broad-v2 restriction no longer blocks the bounded v2admin/v2local convergence authorized by Unified Surfaces R1."
+    "The MFK launch target is explicitly bounded to one physical store.",
+    "Multi-store, group, franchise and enterprise platform capabilities are deferred.",
+    "The system is decomposed into eight independently specifiable single-store capabilities.",
+    "V2 and V3 assets must be classified for reuse before any broad rewrite."
   ],
   "non_goals": [
     "No runtime source change.",
-    "No deploy in this governance candidate.",
-    "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta logic change.",
+    "No module specification or implementation plan in this capability-map candidate.",
+    "No deploy, OTA, merge or production routing change.",
+    "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
-    "No final PR #627 merge or legacy decommission."
+    "No multi-store foundation or future-platform abstraction."
   ],
-  "rollback_sha": "6862038da1ac1ab9d0846d3d05a44c933d41f662",
+  "rollback_sha": "2e32fb87b2c84801b11a5ea6b2102a00f2a3104c",
   "severity": "SOFT_BLOCK"
 }
