@@ -91,6 +91,70 @@ public final class FormalCanonicalOrderListRoomTest {
         );
     }
 
+    @Test
+    public void preservesOrderEnumerationAcrossRoomRemount() throws Exception {
+        final Context context = RuntimeEnvironment.getApplication();
+        final String databaseName = "mfp-canonical-order-read-remount-test.db";
+        context.deleteDatabase(databaseName);
+
+        StoreKernelDatabase first = null;
+        StoreKernelTransactionCoordinator firstCoordinator = null;
+        StoreKernelDatabase second = null;
+        StoreKernelTransactionCoordinator secondCoordinator = null;
+        try {
+            first = StoreKernelDatabase.configure(
+                Room.databaseBuilder(context, StoreKernelDatabase.class, databaseName)
+                    .allowMainThreadQueries()
+            ).build();
+            firstCoordinator = new StoreKernelTransactionCoordinator(first);
+            final String stateJson = order("MF01", "ORDER-REMOUNT", 7, "007").toString();
+            first.storeKernelDao().insertAggregate(new StoreKernelAggregateEntity(
+                "MF01",
+                "ORDER",
+                "ORDER-REMOUNT",
+                7,
+                stateJson,
+                StoreKernelContract.sha256(stateJson),
+                "2026-10-04T10:07:00Z"
+            ));
+            assertEquals(
+                "ORDER-REMOUNT",
+                new FormalCanonicalOrderReadProducer(firstCoordinator, "MF01")
+                    .readOrders(100)
+                    .get(5, TimeUnit.SECONDS)
+                    .get(0)
+                    .orderId()
+            );
+
+            firstCoordinator.close();
+            firstCoordinator = null;
+            first.closeStoreKernel();
+            first = null;
+
+            second = StoreKernelDatabase.configure(
+                Room.databaseBuilder(context, StoreKernelDatabase.class, databaseName)
+                    .allowMainThreadQueries()
+            ).build();
+            secondCoordinator = new StoreKernelTransactionCoordinator(second);
+            final List<FormalCanonicalOrderReadProducer.CanonicalOrder> afterRemount =
+                new FormalCanonicalOrderReadProducer(secondCoordinator, "MF01")
+                    .readOrders(100)
+                    .get(5, TimeUnit.SECONDS);
+
+            assertEquals(1, afterRemount.size());
+            assertEquals("ORDER-REMOUNT", afterRemount.get(0).orderId());
+            assertEquals(7L, afterRemount.get(0).revision());
+            assertEquals("LESS_RICE", afterRemount.get(0).items().get(0).options().get(0));
+            assertEquals("A_SET", afterRemount.get(0).items().get(0).combo());
+        } finally {
+            if (firstCoordinator != null) firstCoordinator.close();
+            if (first != null && first.isOpen()) first.closeStoreKernel();
+            if (secondCoordinator != null) secondCoordinator.close();
+            if (second != null && second.isOpen()) second.closeStoreKernel();
+            context.deleteDatabase(databaseName);
+        }
+    }
+
     private void seed(
         String storeId,
         String orderId,
