@@ -43,9 +43,14 @@ describe('MFK Admin migration firewall',()=>{
         expect(source).toContain('/api/admin-sync/events');
       }
       if(isAdminBrowserClient){
-        expect(source).toContain('/api/admin-browser/auth/challenge');
+        expect(source).toContain('/api/identity/admin/auth/challenge');
+        expect(source).toContain('/api/identity/admin/auth/verify');
+        expect(source).toContain('/api/identity/admin/auth/session');
+        expect(source).toContain('/api/identity/admin/auth/remembered-device');
         expect(source).toContain('/api/admin-browser/active');
-        expect(source).toContain('x-mfk-admin-session');
+        expect(source).toContain("credentials:'include'");
+        expect(source).toContain('x-mfk-csrf');
+        expect(source).not.toContain('x-mfk-admin-session');
         expect(source).not.toContain('x-mfk-admin-publish-key');
       }
       if(isKeetaClient){

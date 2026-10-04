@@ -189,6 +189,14 @@ describe('MFK canonical Admin identity session',()=>{
     expect(response.status).toBe(403);
   });
 
+  it('bridges the canonical cookie session into existing Admin browser reads',async()=>{
+    const harness=await runtime();
+    const current=await login(harness);
+    const response=await harness.store.fetch(new Request('https://internal/admin-browser/active',{headers:{cookie:current.cookie}}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({revision:7,fingerprint:'active-fingerprint'});
+  });
+
   it('offers explicit Continue, rotates the remembered credential, and rejects replay',async()=>{
     const harness=await runtime();
     const initial=await login(harness,'owner',true);

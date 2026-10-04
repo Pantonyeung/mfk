@@ -92,15 +92,15 @@ Plan：`tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] 首次登入、remembered Continue、refresh、logout狀態可由 readback重建。
-- [ ] localStorage／sessionStorage／IndexedDB完全沒有正式 Web Session credential。
-- [ ] Safari reload及第二 tab不再依靠舊 browser token判斷身份。
+- [x] 首次登入、remembered Continue、refresh、logout狀態可由 canonical readback重建；UNKNOWN network outcome fail closed。
+- [x] localStorage／sessionStorage／IndexedDB完全沒有正式 Web Session credential；只保留 non-secret device ID。
+- [x] Safari reload及第二 tab不再依靠舊 browser token判斷身份；startup固定先讀 canonical cookie session，並清除舊 storage token。
 
 **Verification:**
 
-- [ ] `npm --prefix v2admin test -- src/admin-canonical-normal-browser.test.ts src/admin-canonical-browser.test.ts`
-- [ ] `npm --prefix v2admin run build`
-- [ ] Manual local browser：login → reload → logout → continue。
+- [x] `npm --prefix v2admin test -- src/admin-canonical-normal-browser.test.ts src/admin-canonical-browser.test.ts`（2 files／16 tests GREEN）。
+- [x] Admin完整測試（41 files／314 tests GREEN）及 `npm --prefix v2admin run build` GREEN（既有 chunk-size warning）。
+- [ ] Manual local browser：login → reload → logout → continue。`BLOCKED_LOCAL_RUNTIME`：Vite本機沒有Cloudflare Worker／DO cookie authority；已驗證API不可用時只顯示 fail-closed「未能確認登入狀態」，不會用舊資料放行。
 
 **Dependencies:** Task 3
 

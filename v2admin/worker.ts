@@ -1051,6 +1051,23 @@ export class AdminSyncStore{
     await this.state.storage.put(key,{...session,staffId:value.staffId,lastSeenAt:value.lastSeenAt});return value;
   }
   async readAdminBrowserSession(request){
+    const identity=await this.readIdentityAdminSession(request);
+    if(identity){
+      const current=await this.staffIdentityById(identity.actorId,'ADMIN');
+      if(!current)return null;
+      return{
+        staffId:identity.actorId,
+        loginId:String(current.loginId||''),
+        displayName:identity.displayName,
+        role:String(current.staff.role||''),
+        scope:'STORE',
+        permissions:rows(current.staff.permissions).map(String),
+        deviceId:identity.deviceId,
+        createdAt:identity.issuedAt,
+        expiresAt:identity.expiresAt,
+        lastSeenAt:new Date().toISOString(),
+      };
+    }
     const token=String(request.headers.get('x-mfk-admin-session')||'').trim();if(token.length<32||token.length>256)return null;
     const key='admin-browser:session:'+await sha256(token);const session=await this.state.storage.get(key);if(!session)return null;
     const expiresAt=Date.parse(String(session.expiresAt||''));if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()){await this.state.storage.delete(key);return null;}

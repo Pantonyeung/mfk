@@ -1,35 +1,41 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_TASK3_REMEMBERED_DEVICE",
-  "base_sha": "cf11cf8bef404643fd3e890fdd2cc7456b672319",
+  "capability": "MFK_IDENTITY_SESSION_TASK4_ADMIN_CLIENT",
+  "base_sha": "f9fcb2904b8ecba8e33d97c3e1713c1b5696d9cc",
   "root_control": "#22",
   "product_control": "OWNER_APPROVED_IDENTITY_SESSION_PLAN_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
     "v2admin/worker.ts",
+    "v2admin/src/admin-browser-session.ts",
+    "v2admin/src/AdminCanonicalBootstrap.tsx",
+    "v2admin/src/admin-control-plane.css",
+    "v2admin/src/admin-canonical-normal-browser.test.ts",
+    "v2admin/src/admin-canonical-browser.test.ts",
+    "v2admin/src/migration-firewall.test.ts",
     "v2admin/src/identity-session-worker.test.ts",
     "tasks/todo.md"
   ],
-  "authority_impact": "ADDITIVE_REMEMBERED_DEVICE_EXCHANGE_FOR_CANONICAL_ADMIN_WEB_SESSION; REMEMBERED_CREDENTIAL_CANNOT_AUTHORIZE_MUTATIONS",
-  "persistence_impact": "ADDS_HASHED_90_DAY_REMEMBERED_DEVICE_RECORDS_WITH_ROTATION_AND_REVOCATION_IN_EXISTING_ADMIN_SYNC_DURABLE_OBJECT",
+  "authority_impact": "ADMIN_UI_ADOPTS_CANONICAL_COOKIE_SESSION_READBACK; EXISTING_ADMIN_BROWSER_ROUTES_ACCEPT_COOKIE_AUTHORITY_WITH_LEGACY_HEADER_FALLBACK_UNTIL_TASK5",
+  "persistence_impact": "REMOVES_BROWSER_SESSION_CREDENTIAL_PERSISTENCE; RETAINS_ONLY_NON_SECRET_DEVICE_ID_IN_LOCAL_STORAGE",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
-  "production_routing_impact": "EXTENDS_EXISTING_ADDITIVE_API_IDENTITY_ADMIN_AUTH_ROUTES_ONLY; NO_EXISTING_ROUTE_REPLACEMENT",
+  "production_routing_impact": "NO_NEW_PUBLIC_ROUTE; ADDITIVE_COOKIE_AUTH_FALLBACK_ON_EXISTING_ADMIN_BROWSER_ROUTES",
   "expected_behavior_change": [
-    "Remember-me login issues a separate 90-day __Host-mfk_remember HttpOnly cookie.",
-    "Continue requires an explicit mutation and rotates both session and remembered credentials.",
-    "Old remembered credentials, changed actor authority and forgotten devices fail closed.",
-    "Remembered credentials cannot authorize the canonical protected mutation seam."
+    "Admin startup always performs canonical session readback and never trusts a stored browser token.",
+    "Login, remembered Continue, refresh and logout use cookie credentials with safe Session View responses.",
+    "Legacy browser session storage is purged and only a non-secret stable device ID is retained.",
+    "Existing Admin browser endpoints accept the new cookie session while legacy header callers remain compatible."
   ],
   "non_goals": [
-    "No Admin browser client migration or legacy session removal.",
+    "No removal of legacy Admin custom-header support; that remains Task 5.",
     "No deploy, OTA, merge or production routing change.",
     "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
     "No customer registration, password recovery, OTP, SSO or multi-store identity platform.",
-    "No remembered-device or Continue UI; those remain Task 4.",
-    "No changes outside Task 3 Worker, focused test, manifest and task status."
+    "No Admin sync or Keeta downstream client cleanup; that remains Task 5.",
+    "No changes outside Task 4 Admin session UI, cookie bridge, focused tests, manifest and task status."
   ],
-  "rollback_sha": "cf11cf8bef404643fd3e890fdd2cc7456b672319",
+  "rollback_sha": "f9fcb2904b8ecba8e33d97c3e1713c1b5696d9cc",
   "severity": "SOFT_BLOCK"
 }

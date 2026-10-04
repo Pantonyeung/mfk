@@ -1,44 +1,57 @@
 import {validateMfkAdminConfigEnvelope,type MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
 import {validateRuntimeStaffAuthSnapshot,type StaffPinVerifier} from '../../contracts/staff-auth-v1.ts';
+import {validateIdentitySessionView,type IdentitySessionView} from '../../contracts/identity-session-v1.ts';
 import {OPTION_SET_CENTER_STORAGE_KEYS} from './admin-option-set-center.ts';
 import {readAdminStored,writeAdminStored,type AdminRelease} from './admin-local-store.ts';
 
-export interface AdminBrowserSession{
-  readonly staffId:string;
-  readonly loginId:string;
+export type AdminBrowserSession=IdentitySessionView;
+export interface RememberedAdminDevice{
+  readonly state:'CONTINUE_AVAILABLE';
+  readonly actorId:string;
   readonly displayName:string;
-  readonly role:string;
-  readonly scope:string;
-  readonly permissions:readonly string[];
-  readonly sessionToken:string;
-  readonly expiresAt?:string;
+  readonly deviceId:string;
+  readonly storeId:'MF01';
+  readonly expiresAt:string;
 }
 
-const SESSION_KEY='browser-session.v1';
 const STORE_ID='MF01';
+const DEVICE_STORAGE_KEY='mfk.admin.identity-device.v1';
+let currentSession:AdminBrowserSession|null=null;
 
+function purgeLegacyBrowserCredential(){
+  try{window.localStorage.removeItem('mfk.admin.browser-session.v1');}catch{}
+  try{window.sessionStorage.removeItem('mfk.admin.browser-session.v1');}catch{}
+}
 function cleanSession(value:unknown):AdminBrowserSession|null{
+  try{
+    const session=validateIdentitySessionView(value);
+    return session.role==='ADMIN'&&session.storeId===STORE_ID?session:null;
+  }catch{return null;}
+}
+function cleanRememberedDevice(value:unknown):RememberedAdminDevice|null{
   if(!value||typeof value!=='object'||Array.isArray(value))return null;
   const row=value as Record<string,unknown>;
-  const staffId=String(row.staffId??'').trim();
-  const loginId=String(row.loginId??'').trim();
-  const displayName=String(row.displayName??'').trim();
-  const sessionToken=String(row.sessionToken??'').trim();
-  if(!staffId||!loginId||!displayName||sessionToken.length<32)return null;
-  return Object.freeze({
-    staffId,loginId,displayName,
-    role:String(row.role??''),
-    scope:String(row.scope??'STORE'),
-    permissions:Object.freeze(Array.isArray(row.permissions)?row.permissions.map(String):[]),
-    sessionToken,
-    ...(typeof row.expiresAt==='string'?{expiresAt:row.expiresAt}:{}),
-  });
+  const actorId=String(row.actorId??'').trim(),displayName=String(row.displayName??'').trim(),deviceId=String(row.deviceId??'').trim();
+  const expiresAt=String(row.expiresAt??'').trim();
+  if(row.state!=='CONTINUE_AVAILABLE'||row.storeId!==STORE_ID||!actorId||!displayName||!deviceId||!Number.isFinite(Date.parse(expiresAt)))return null;
+  return Object.freeze({state:'CONTINUE_AVAILABLE',actorId,displayName,deviceId,storeId:STORE_ID,expiresAt});
+}
+function readDeviceId(){
+  try{
+    const value=String(window.localStorage.getItem(DEVICE_STORAGE_KEY)||'').trim();
+    return /^[A-Za-z0-9._-]{8,160}$/.test(value)?value:'';
+  }catch{return '';}
+}
+function deviceId(){
+  const existing=readDeviceId();
+  if(existing)return existing;
+  const created='admin-'+crypto.randomUUID();
+  try{window.localStorage.setItem(DEVICE_STORAGE_KEY,created);}catch{}
+  return created;
 }
 export function readStoredAdminBrowserSession(){
-  return cleanSession(readAdminStored<unknown>(SESSION_KEY,null));
-}
-function saveSession(value:AdminBrowserSession|null){
-  writeAdminStored(SESSION_KEY,value);
+  purgeLegacyBrowserCredential();
+  return currentSession;
 }
 function hexToBytes(value:string){
   if(!/^[0-9a-f]+$/i.test(value)||value.length%2!==0)throw new Error('ADMIN_BROWSER_AUTH_HEX_INVALID');
@@ -58,19 +71,26 @@ async function hmacHex(keyHex:string,message:string){
   const signature=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(message));
   return bytesToHex(new Uint8Array(signature));
 }
+class AdminBrowserHttpError extends Error{
+  readonly status:number;
+  constructor(status:number,code:string){super(code);this.status=status;}
+}
 async function request(path:string,init:RequestInit={}){
-  const response=await fetch(path,init);
+  const response=await fetch(path,{...init,credentials:'include'});
   const body=await response.json().catch(()=>({})) as Record<string,unknown>;
-  if(!response.ok)throw new Error(String(body.message||body.code||'ADMIN_BROWSER_HTTP_'+response.status));
+  if(!response.ok)throw new AdminBrowserHttpError(response.status,String(body.code||'ADMIN_BROWSER_HTTP_'+response.status));
   return body;
 }
-export async function loginAdminBrowser(loginId:string,pin:string){
+const mutationHeaders=Object.freeze({'content-type':'application/json','x-mfk-csrf':'MFK_IDENTITY_V1'});
+
+export async function loginAdminBrowser(loginId:string,pin:string,rememberDevice=true){
+  purgeLegacyBrowserCredential();
   const account=String(loginId||'').trim();
   const cleanPin=String(pin||'').replace(/\D/g,'');
   if(!account)throw new Error('請輸入登入編號');
   if(cleanPin.length<4||cleanPin.length>8)throw new Error('PIN 必須為 4–8 位數字');
-  const challenge=await request('/api/admin-browser/auth/challenge?storeId='+encodeURIComponent(STORE_ID),{
-    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({loginId:account}),
+  const challenge=await request('/api/identity/admin/auth/challenge?storeId='+STORE_ID,{
+    method:'POST',headers:mutationHeaders,body:JSON.stringify({loginId:account}),
   });
   const challengeId=String(challenge.challengeId??'').trim();
   const nonce=String(challenge.nonce??'').trim();
@@ -78,36 +98,70 @@ export async function loginAdminBrowser(loginId:string,pin:string){
   const iterations=Number(challenge.iterations);
   if(!challengeId||!nonce||!saltHex||!Number.isSafeInteger(iterations))throw new Error('ADMIN_BROWSER_AUTH_CHALLENGE_INVALID');
   const derived=await derivePinKeyHex(cleanPin,saltHex,iterations);
-  const proofHex=await hmacHex(derived,'MFK_ADMIN_BROWSER_LOGIN_V1\n'+challengeId+'\n'+account+'\n'+nonce);
-  const body=await request('/api/admin-browser/auth/verify?storeId='+encodeURIComponent(STORE_ID),{
-    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({loginId:account,challengeId,proofHex}),
+  const proofHex=await hmacHex(derived,'MFK_IDENTITY_ADMIN_LOGIN_V1\n'+challengeId+'\n'+account+'\n'+nonce);
+  const body=await request('/api/identity/admin/auth/verify?storeId='+STORE_ID,{
+    method:'POST',headers:mutationHeaders,body:JSON.stringify({loginId:account,challengeId,proofHex,deviceId:deviceId(),rememberDevice}),
   });
-  const session=cleanSession(body);
-  if(!session)throw new Error('ADMIN_BROWSER_SESSION_INVALID');
-  saveSession(session);
-  return session;
+  if(!cleanSession(body))throw new Error('ADMIN_BROWSER_SESSION_INVALID');
+  const confirmed=await refreshAdminBrowserSession();
+  if(!confirmed)throw new Error('ADMIN_BROWSER_SESSION_READBACK_REQUIRED');
+  return confirmed;
 }
 export async function refreshAdminBrowserSession(){
-  const current=readStoredAdminBrowserSession();
-  if(!current)return null;
+  purgeLegacyBrowserCredential();
   try{
-    const body=await request('/api/admin-browser/auth/session?storeId='+encodeURIComponent(STORE_ID),{
-      method:'GET',cache:'no-store',headers:{'x-mfk-admin-session':current.sessionToken},
+    const body=await request('/api/identity/admin/auth/session?storeId='+STORE_ID,{
+      method:'GET',cache:'no-store',
     });
-    const next=cleanSession({...body,sessionToken:current.sessionToken});
-    if(!next){saveSession(null);return null;}
-    saveSession(next);return next;
-  }catch{saveSession(null);return null;}
+    const next=cleanSession(body);
+    if(!next)throw new Error('ADMIN_BROWSER_SESSION_INVALID');
+    currentSession=next;return next;
+  }catch(error){
+    currentSession=null;
+    if(error instanceof AdminBrowserHttpError&&error.status===401)return null;
+    throw error;
+  }
 }
-export async function logoutAdminBrowser(){
-  const current=readStoredAdminBrowserSession();saveSession(null);if(!current)return;
-  try{await request('/api/admin-browser/auth/session?storeId='+encodeURIComponent(STORE_ID),{method:'POST',headers:{'x-mfk-admin-session':current.sessionToken}});}catch{}
+export async function readRememberedAdminDevice(){
+  purgeLegacyBrowserCredential();
+  try{
+    const body=await request('/api/identity/admin/auth/remembered-device?storeId='+STORE_ID,{method:'GET',cache:'no-store'});
+    const remembered=cleanRememberedDevice(body);
+    if(!remembered||readDeviceId()!==remembered.deviceId)return null;
+    return remembered;
+  }catch(error){
+    if(error instanceof AdminBrowserHttpError&&error.status===401)return null;
+    throw error;
+  }
+}
+export async function continueAdminBrowser(remembered?:RememberedAdminDevice){
+  purgeLegacyBrowserCredential();
+  const expected=remembered??await readRememberedAdminDevice();
+  if(!expected)throw new Error('ADMIN_BROWSER_REMEMBERED_DEVICE_REQUIRED');
+  const body=await request('/api/identity/admin/auth/remembered-device?storeId='+STORE_ID,{
+    method:'POST',headers:mutationHeaders,body:JSON.stringify({deviceId:expected.deviceId}),
+  });
+  if(!cleanSession(body))throw new Error('ADMIN_BROWSER_SESSION_INVALID');
+  const confirmed=await refreshAdminBrowserSession();
+  if(!confirmed)throw new Error('ADMIN_BROWSER_SESSION_READBACK_REQUIRED');
+  return confirmed;
+}
+export async function logoutAdminBrowser(forgetDevice=false){
+  purgeLegacyBrowserCredential();
+  try{
+    await request('/api/identity/admin/auth/session?storeId='+STORE_ID,{
+      method:'POST',headers:mutationHeaders,body:JSON.stringify({forgetDevice}),
+    });
+  }finally{currentSession=null;}
+  const confirmed=await refreshAdminBrowserSession();
+  if(confirmed)throw new Error('ADMIN_BROWSER_LOGOUT_NOT_CONFIRMED');
+  return null;
 }
 export async function readCanonicalAdminActive(){
   const session=readStoredAdminBrowserSession();
   if(!session)throw new Error('ADMIN_BROWSER_SESSION_REQUIRED');
   const body=await request('/api/admin-browser/active?storeId='+encodeURIComponent(STORE_ID),{
-    method:'GET',cache:'no-store',headers:{'x-mfk-admin-session':session.sessionToken},
+    method:'GET',cache:'no-store',
   });
   return validateMfkAdminConfigEnvelope(body);
 }
