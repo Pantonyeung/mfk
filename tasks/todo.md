@@ -9,15 +9,15 @@ Plan：`tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Contract 只接受 `ADMIN | OWNER_READ_ONLY | MFP_OPERATOR | CUSTOMER` 及 `MF01`。
-- [ ] 大於 24 小時、無效時間、unknown role、跨店 identity 全部 fail closed。
-- [ ] Safe Session View schema 不包含 token、password、PIN、proof 或 cookie value。
+- [x] Contract 只接受 `ADMIN | OWNER_READ_ONLY | MFP_OPERATOR | CUSTOMER` 及 `MF01`。
+- [x] 大於 24 小時、無效時間、unknown role、跨店 identity 全部 fail closed。
+- [x] Safe Session View schema 不包含 token、password、PIN、proof 或 cookie value。
 
 **Verification:**
 
-- [ ] `npm --prefix v2admin test -- src/identity-session-contract.test.ts`
-- [ ] `npm --prefix v2admin run build`
-- [ ] `git diff --check`
+- [x] `npm --prefix v2admin test -- src/identity-session-contract.test.ts` — 15/15 PASS
+- [x] `npm --prefix v2admin run build` — PASS（既有 chunk-size warning）
+- [x] `git diff --check`
 
 **Dependencies:** None
 

@@ -1,33 +1,35 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_PLAN_R1",
-  "base_sha": "2f78b83bff28fdb8fc7ca929fd60f624e5266b49",
+  "capability": "MFK_IDENTITY_SESSION_TASK1_CONTRACT",
+  "base_sha": "5d19fb5a6da2e283a81b18815bee572166f04222",
   "root_control": "#22",
-  "product_control": "OWNER_APPROVED_IDENTITY_SESSION_SPEC_2026_10_04",
+  "product_control": "OWNER_APPROVED_IDENTITY_SESSION_PLAN_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "tasks/plan.md",
+    "contracts/identity-session-v1.ts",
+    "v2admin/src/identity-session-contract.test.ts",
     "tasks/todo.md"
   ],
-  "authority_impact": "DOCUMENTS_ONLY_IDENTITY_SESSION_PLAN; NO_RUNTIME_AUTHORITY_CHANGE_IN_THIS_CANDIDATE",
+  "authority_impact": "ADDITIVE_SHARED_IDENTITY_SESSION_CONTRACT_ONLY; NO_RUNTIME_BINDING_OR_BEHAVIOR_CHANGE",
   "persistence_impact": "NONE",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
-  "production_routing_impact": "NONE_IN_THIS_DOCS_ONLY_CANDIDATE",
+  "production_routing_impact": "NONE_IN_THIS_CONTRACT_ONLY_CANDIDATE",
   "expected_behavior_change": [
-    "The approved identity-session specification is decomposed into nine dependency-ordered implementation tasks.",
-    "Each task has bounded files, acceptance criteria and focused verification.",
-    "Server authority lands before Admin, Owner, MFP Pad and MFP Mobile clients.",
-    "Customer guest launch remains green while member credential authority is explicitly deferred."
+    "A strict MF01-only safe Session View contract is added.",
+    "Only ADMIN, OWNER_READ_ONLY, MFP_OPERATOR and CUSTOMER roles are accepted.",
+    "Session lifetime is bounded to 24 hours.",
+    "Credential-shaped fields and MULTI_STORE scope fail closed."
   ],
   "non_goals": [
-    "No runtime source change.",
-    "No runtime code in this planning candidate.",
+    "No deployed runtime binding or behavior change.",
+    "No Worker, cookie, login endpoint or browser session migration.",
     "No deploy, OTA, merge or production routing change.",
     "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
-    "No customer registration, password recovery, OTP, SSO or multi-store identity platform."
+    "No customer registration, password recovery, OTP, SSO or multi-store identity platform.",
+    "No changes outside Task 1 contract, focused test and task status."
   ],
-  "rollback_sha": "2f78b83bff28fdb8fc7ca929fd60f624e5266b49",
+  "rollback_sha": "5d19fb5a6da2e283a81b18815bee572166f04222",
   "severity": "SOFT_BLOCK"
 }
