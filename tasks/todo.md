@@ -34,15 +34,15 @@ Plan：`tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Login 成功回 Set-Cookie，具 `Secure; HttpOnly; SameSite=Lax; Path=/`，沒有 `Domain`。
-- [ ] Session ID 輪替並只以 hash 保存；24 小時後 readback 為 401。
-- [ ] Logout 撤銷 server record及過期 cookie；Login使用共享rate limit、mutation驗證Origin／CSRF，錯誤回應不洩漏帳戶存在與否。
+- [x] Login 成功回 Set-Cookie，具 `Secure; HttpOnly; SameSite=Lax; Path=/`，沒有 `Domain`。
+- [x] Session ID 輪替並只以 hash 保存；24 小時後 readback 為 401。
+- [x] Logout 撤銷 server record及過期 cookie；Login使用共享rate limit、mutation驗證Origin／CSRF，錯誤回應不洩漏帳戶存在與否。
 
 **Verification:**
 
-- [ ] `npm --prefix v2admin test -- src/identity-session-worker.test.ts src/hosting-h1.test.ts`
-- [ ] `npm --prefix v2admin run build`
-- [ ] Source scan 無新 `x-mfk-*-session` client contract。
+- [x] `npm --prefix v2admin test -- src/identity-session-worker.test.ts src/hosting-h1.test.ts` — 14/14 PASS
+- [x] `npm --prefix v2admin run build` — PASS（既有 chunk-size warning）
+- [x] Source scan 無新 `x-mfk-*-session` client contract。
 
 **Dependencies:** Task 1
 

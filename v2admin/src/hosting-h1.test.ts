@@ -32,6 +32,16 @@ describe('MFK Admin Cloudflare H2 + config sync runtime',()=>{
     expect(worker).toContain("if(site&&site!=='same-origin')return false");
   });
 
+  it('exposes the additive MF01-only cookie session route without replacing legacy clients yet',()=>{
+    const worker=readFileSync(new URL('../worker.ts',import.meta.url),'utf8');
+    expect(worker).toContain("MFK_WEB_SESSION_COOKIE='__Host-mfk_session'");
+    expect(worker).toContain("url.pathname.startsWith('/api/identity/admin/')");
+    expect(worker).toContain("target.pathname='/identity/admin/'");
+    expect(worker).toContain("storeId!==MFK_SINGLE_STORE_ID");
+    expect(worker).toContain("csrf==='MFK_IDENTITY_V1'");
+    expect(worker).not.toContain('__Host-mfk_session=; Domain=');
+  });
+
   it('exposes projection-only SMT event ingress and Admin read endpoints on the same store-scoped Durable Object',()=>{
     const worker=readFileSync(new URL('../worker.ts',import.meta.url),'utf8');
     for(const marker of [

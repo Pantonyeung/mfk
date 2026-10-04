@@ -1,6 +1,7 @@
 import {createMfkAdminConfigEnvelope,validateMfkAdminConfigAck,validateMfkAdminConfigEnvelope} from '../contracts/admin-config-sync-v1.ts';
 import {validateSmtProjectionBatch} from '../contracts/smt-projection-v1.ts';
 import {MFK_ADMIN_REFUND_SCHEMA,validateAdminRefundEvent} from '../contracts/admin-refund-v1.ts';
+import {MFK_IDENTITY_SESSION_SCHEMA,MFK_SINGLE_STORE_ID,MFK_WEB_SESSION_MAX_LIFETIME_MS,validateIdentitySessionView} from '../contracts/identity-session-v1.ts';
 import {KeetaRuntimeStore} from './keeta-runtime.ts';
 import {CustomerRuntimeStore} from './customer-runtime.ts';
 export {KeetaRuntimeStore,CustomerRuntimeStore};
@@ -11,6 +12,8 @@ const SMT_ORIGIN='https://appassets.androidplatform.net';
 const CUSTOMER_ORIGIN='https://order.morefunos.com';
 const OWNER_ORIGIN='https://owner.morefunos.com';
 const CORS_ORIGINS=new Set([ADMIN_ORIGIN,SMT_ORIGIN,CUSTOMER_ORIGIN,OWNER_ORIGIN]);
+export const MFK_WEB_SESSION_COOKIE='__Host-mfk_session';
+export const MFK_WEB_SESSION_MAX_AGE_SECONDS=MFK_WEB_SESSION_MAX_LIFETIME_MS/1000;
 
 function json(value,status=200,extra={}){
   return new Response(JSON.stringify(value),{status,headers:{...JSON_HEADERS,...extra}});
@@ -20,10 +23,31 @@ function cors(request){
   return CORS_ORIGINS.has(origin)?{
     'access-control-allow-origin':origin,
     'access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS',
-    'access-control-allow-headers':'content-type,x-mfk-admin-publish-key,x-mfk-smm-session,x-mfk-owner-session,x-mfk-admin-session',
+    'access-control-allow-headers':'content-type,x-mfk-csrf,x-mfk-admin-publish-key,x-mfk-smm-session,x-mfk-owner-session,x-mfk-admin-session',
     'access-control-allow-credentials':'true',
     'vary':'origin',
   }:{};
+}
+export function identitySessionSetCookie(token){
+  return MFK_WEB_SESSION_COOKIE+'='+encodeURIComponent(String(token||''))+'; Path=/; Max-Age='+MFK_WEB_SESSION_MAX_AGE_SECONDS+'; HttpOnly; Secure; SameSite=Lax';
+}
+export function identitySessionClearCookie(){
+  return MFK_WEB_SESSION_COOKIE+'=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax';
+}
+export function identityMutationAllowed(request){
+  const origin=request.headers.get('origin');
+  const site=request.headers.get('sec-fetch-site');
+  const csrf=request.headers.get('x-mfk-csrf');
+  return origin===ADMIN_ORIGIN&&(!site||site==='same-origin')&&csrf==='MFK_IDENTITY_V1';
+}
+function cookieValue(request,name){
+  const source=String(request.headers.get('cookie')||'');
+  for(const part of source.split(';')){
+    const at=part.indexOf('=');
+    if(at<0||part.slice(0,at).trim()!==name)continue;
+    try{return decodeURIComponent(part.slice(at+1).trim());}catch{return '';}
+  }
+  return '';
 }
 
 // A WebSocket upgrade response carries an out-of-band webSocket handle. Rebuilding
@@ -1021,6 +1045,59 @@ export class AdminSyncStore{
     const value={staffId:String(current.staff.staffId||''),loginId:String(current.loginId||''),displayName:String(current.staff.name||current.staff.staffId||''),role:String(current.staff.role||''),scope:String(current.staff.scope||'STORE'),permissions:rows(current.staff.permissions).map(String),sessionToken:token,createdAt:String(session.createdAt||''),expiresAt:String(session.expiresAt||''),lastSeenAt:new Date().toISOString()};
     await this.state.storage.put(key,{...session,staffId:value.staffId,lastSeenAt:value.lastSeenAt});return value;
   }
+  async identityStaffFingerprint(current){
+    const staff=row(current?.staff);
+    const verifier=row(staff.pinVerifier);
+    return sha256(JSON.stringify({
+      staffId:String(staff.staffId||''),
+      loginId:String(current?.loginId||''),
+      role:String(staff.role||''),
+      adminLogin:Boolean(staff.adminLogin),
+      active:staff.active!==false,
+      verifierHash:String(verifier.hashHex||''),
+    }));
+  }
+  identitySessionView(current,session){
+    return validateIdentitySessionView({
+      schema:MFK_IDENTITY_SESSION_SCHEMA,
+      state:'AUTHENTICATED',
+      actorId:String(current.staff.staffId||''),
+      displayName:String(current.staff.name||current.staff.staffId||''),
+      role:'ADMIN',
+      deviceId:String(session.deviceId||''),
+      storeId:MFK_SINGLE_STORE_ID,
+      scope:'STORE',
+      issuedAt:String(session.issuedAt||''),
+      expiresAt:String(session.expiresAt||''),
+    });
+  }
+  async readIdentityAdminSession(request){
+    const token=cookieValue(request,MFK_WEB_SESSION_COOKIE);
+    if(token.length<32||token.length>256)return null;
+    const key='identity:session:'+await sha256(token);
+    const session=await this.state.storage.get(key);
+    if(!session)return null;
+    const expiresAt=Date.parse(String(session.expiresAt||''));
+    if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()||String(session.storeId||'')!==MFK_SINGLE_STORE_ID){
+      await this.state.storage.delete(key);return null;
+    }
+    const current=await this.staffIdentityById(String(session.actorId||''),'ADMIN');
+    if(!current||String(session.identityFingerprint||'')!==await this.identityStaffFingerprint(current)){
+      await this.state.storage.delete(key);return null;
+    }
+    let view;try{view=this.identitySessionView(current,session);}catch{await this.state.storage.delete(key);return null;}
+    await this.state.storage.put(key,{...session,lastSeenAt:new Date().toISOString()});
+    return view;
+  }
+  async identityLoginAllowed(loginId){
+    const key='identity:rate:admin:'+await sha256(String(loginId||'').trim().toLowerCase());
+    const now=Date.now(),windowMs=15*60*1000,current=row(await this.state.storage.get(key));
+    const started=Date.parse(String(current.windowStartedAt||''));
+    const count=Number.isFinite(started)&&now-started<windowMs?Number(current.count)||0:0;
+    if(count>=8)return{allowed:false,key};
+    await this.state.storage.put(key,{windowStartedAt:new Date(count?started:now).toISOString(),count:count+1});
+    return{allowed:true,key};
+  }
   async publishEnvelope(envelope,expectedBase:{fingerprint:string;publishedAt:string}|null=null){
     const initialCurrent=await this.state.storage.get('active');
     const currentMeta=await this.state.storage.get('activeMeta')||{};
@@ -1520,6 +1597,80 @@ export class AdminSyncStore{
     if(url.pathname==='/authorize-smt-device'){
       if(!await this.authorizeSmtDevice(request))return json({code:'SMT_DEVICE_UNAUTHORIZED'},401);
       return json({ok:true});
+    }
+
+    if(url.pathname==='/identity/admin/auth/challenge'&&request.method==='POST'){
+      if(!identityMutationAllowed(request))return json({code:'AUTH_FORBIDDEN'},403);
+      let body;try{body=await request.json();}catch{return json({code:'AUTH_INPUT_INVALID'},400);}
+      const loginId=String(body?.loginId||'').trim();
+      if(!loginId||loginId.length>160)return json({code:'AUTH_INPUT_INVALID'},400);
+      const rate=await this.identityLoginAllowed(loginId);
+      if(!rate.allowed)return json({code:'AUTH_RETRY_LATER'},429);
+      const current=await this.staffIdentity(loginId,'ADMIN');
+      const challengeId=crypto.randomUUID();
+      const nonce=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+      const expiresAt=new Date(Date.now()+2*60*1000).toISOString();
+      const saltHex=current?String(current.verifier.saltHex):crypto.randomUUID().replaceAll('-','');
+      const iterations=current?Number(current.verifier.iterations):120000;
+      await this.state.storage.put('identity:challenge:'+challengeId,{
+        loginId,
+        staffId:current?String(current.staff.staffId||''):'',
+        nonce,
+        expiresAt,
+        revision:current?Number(current.active.revision)||0:0,
+        fingerprint:current?String(current.active.fingerprint||''):'',
+        rateKey:rate.key,
+      });
+      return json({challengeId,loginId,nonce,saltHex,iterations,expiresAt},201);
+    }
+    if(url.pathname==='/identity/admin/auth/verify'&&request.method==='POST'){
+      if(!identityMutationAllowed(request))return json({code:'AUTH_FORBIDDEN'},403);
+      let body;try{body=await request.json();}catch{return json({code:'AUTH_INPUT_INVALID'},400);}
+      const loginId=String(body?.loginId||'').trim();
+      const challengeId=String(body?.challengeId||'').trim();
+      const proofHex=String(body?.proofHex||'').trim().toLowerCase();
+      const deviceId=String(body?.deviceId||'').trim();
+      if(!loginId||!challengeId||!deviceId||deviceId.length>160||!(/^[0-9a-f]{64}$/.test(proofHex)))return json({code:'AUTH_INPUT_INVALID'},400);
+      const challengeKey='identity:challenge:'+challengeId;
+      const challenge=await this.state.storage.get(challengeKey);
+      if(challenge)await this.state.storage.delete(challengeKey);
+      const current=challenge&&String(challenge.staffId||'')?await this.staffIdentity(loginId,'ADMIN'):null;
+      const validChallenge=Boolean(
+        challenge&&
+        String(challenge.loginId||'')===loginId&&
+        Number.isFinite(Date.parse(String(challenge.expiresAt||'')))&&
+        Date.parse(String(challenge.expiresAt||''))>Date.now()&&
+        current&&
+        String(challenge.staffId||'')===String(current.staff.staffId||'')&&
+        Number(challenge.revision)===Number(current.active.revision)&&
+        String(challenge.fingerprint||'')===String(current.active.fingerprint||'')
+      );
+      const message='MFK_IDENTITY_ADMIN_LOGIN_V1\n'+challengeId+'\n'+loginId+'\n'+String(challenge?.nonce||'');
+      const expected=await ownerHmacHex(validChallenge?String(current.verifier.hashHex):'0'.repeat(64),message);
+      if(!validChallenge||!ownerSameHex(expected,proofHex))return json({code:'AUTH_UNAUTHORIZED'},401);
+      const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+      const issuedAt=new Date().toISOString();
+      const expiresAt=new Date(Date.now()+MFK_WEB_SESSION_MAX_LIFETIME_MS).toISOString();
+      const session={
+        actorId:String(current.staff.staffId||''),deviceId,storeId:MFK_SINGLE_STORE_ID,issuedAt,expiresAt,lastSeenAt:issuedAt,
+        identityFingerprint:await this.identityStaffFingerprint(current),
+      };
+      await this.state.storage.put('identity:session:'+await sha256(token),session);
+      if(challenge.rateKey)await this.state.storage.delete(String(challenge.rateKey));
+      return json(this.identitySessionView(current,session),201,{'set-cookie':identitySessionSetCookie(token)});
+    }
+    if(url.pathname==='/identity/admin/auth/session'){
+      if(request.method==='GET'){
+        const session=await this.readIdentityAdminSession(request);
+        return session?json(session):json({code:'AUTH_UNAUTHORIZED'},401);
+      }
+      if(request.method==='POST'){
+        if(!identityMutationAllowed(request))return json({code:'AUTH_FORBIDDEN'},403);
+        const token=cookieValue(request,MFK_WEB_SESSION_COOKIE);
+        if(token.length>=32&&token.length<=256)await this.state.storage.delete('identity:session:'+await sha256(token));
+        return json({state:'LOGGED_OUT'},200,{'set-cookie':identitySessionClearCookie()});
+      }
+      return json({code:'METHOD_NOT_ALLOWED'},405);
     }
 
     if(url.pathname==='/owner/auth/challenge'&&request.method==='POST'){
@@ -2588,6 +2739,20 @@ export default {
           }
         }catch{}
       }
+      const headers=new Headers(response.headers);
+      for(const [key,value] of Object.entries(cors(request)))headers.set(key,value);
+      return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+    }
+    if(url.pathname.startsWith('/api/identity/admin/')){
+      if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors(request)});
+      const storeId=storeIdFrom(url);
+      if(storeId!==MFK_SINGLE_STORE_ID)return json({code:'IDENTITY_STORE_FORBIDDEN'},403,cors(request));
+      const id=env.ADMIN_SYNC.idFromName(MFK_SINGLE_STORE_ID);
+      const stub=env.ADMIN_SYNC.get(id);
+      const target=new URL(request.url);
+      target.pathname='/identity/admin/'+url.pathname.slice('/api/identity/admin/'.length);
+      target.search='';
+      const response=await stub.fetch(new Request(target.toString(),request));
       const headers=new Headers(response.headers);
       for(const [key,value] of Object.entries(cors(request)))headers.set(key,value);
       return new Response(response.body,{status:response.status,statusText:response.statusText,headers});

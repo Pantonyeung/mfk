@@ -1,35 +1,36 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_TASK1_CONTRACT",
-  "base_sha": "5d19fb5a6da2e283a81b18815bee572166f04222",
+  "capability": "MFK_IDENTITY_SESSION_TASK2_WEB_SESSION",
+  "base_sha": "418e9e566f720258fb73a347263c38cd587111ce",
   "root_control": "#22",
   "product_control": "OWNER_APPROVED_IDENTITY_SESSION_PLAN_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "contracts/identity-session-v1.ts",
-    "v2admin/src/identity-session-contract.test.ts",
+    "v2admin/worker.ts",
+    "v2admin/src/identity-session-worker.test.ts",
+    "v2admin/src/hosting-h1.test.ts",
     "tasks/todo.md"
   ],
-  "authority_impact": "ADDITIVE_SHARED_IDENTITY_SESSION_CONTRACT_ONLY; NO_RUNTIME_BINDING_OR_BEHAVIOR_CHANGE",
-  "persistence_impact": "NONE",
+  "authority_impact": "ADDITIVE_CANONICAL_ADMIN_WEB_SESSION_V2; LEGACY_ADMIN_BROWSER_SESSION_REMAINS_UNCHANGED_UNTIL_CLIENT_MIGRATION",
+  "persistence_impact": "ADDS_HASHED_24_HOUR_SERVER_SESSION_AND_SHARED_RATE_LIMIT_RECORDS_IN_EXISTING_ADMIN_SYNC_DURABLE_OBJECT",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
-  "production_routing_impact": "NONE_IN_THIS_CONTRACT_ONLY_CANDIDATE",
+  "production_routing_impact": "ADDS_API_IDENTITY_ADMIN_AUTH_ROUTES_ONLY; NO_EXISTING_ROUTE_REPLACEMENT",
   "expected_behavior_change": [
-    "A strict MF01-only safe Session View contract is added.",
-    "Only ADMIN, OWNER_READ_ONLY, MFP_OPERATOR and CUSTOMER roles are accepted.",
-    "Session lifetime is bounded to 24 hours.",
-    "Credential-shaped fields and MULTI_STORE scope fail closed."
+    "Admin V2 login issues a 24-hour __Host-mfk_session HttpOnly cookie.",
+    "Canonical session records are keyed only by token hash and readback returns a safe Session View.",
+    "Logout revokes the server record and expires the cookie.",
+    "Origin checks, shared Durable Object rate limiting and generic auth errors fail closed."
   ],
   "non_goals": [
-    "No deployed runtime binding or behavior change.",
-    "No Worker, cookie, login endpoint or browser session migration.",
+    "No Admin browser client migration or legacy session removal.",
     "No deploy, OTA, merge or production routing change.",
     "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
     "No customer registration, password recovery, OTP, SSO or multi-store identity platform.",
-    "No changes outside Task 1 contract, focused test and task status."
+    "No remembered-device credential; that remains Task 3.",
+    "No changes outside Task 2 Worker, focused tests, manifest and task status."
   ],
-  "rollback_sha": "5d19fb5a6da2e283a81b18815bee572166f04222",
+  "rollback_sha": "418e9e566f720258fb73a347263c38cd587111ce",
   "severity": "SOFT_BLOCK"
 }
