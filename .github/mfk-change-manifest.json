@@ -1,32 +1,32 @@
 {
   "version": 1,
-  "capability": "MFK_SINGLE_STORE_SCOPE_LOCK_R1",
-  "base_sha": "2e32fb87b2c84801b11a5ea6b2102a00f2a3104c",
+  "capability": "MFK_IDENTITY_SESSION_SPEC_R1",
+  "base_sha": "5b107a08e38b75ec210d0378bece33a5ca63f7b6",
   "root_control": "#22",
-  "product_control": "OWNER_CONVERSATION_2026_10_04",
+  "product_control": "OWNER_APPROVED_SINGLE_STORE_CAPABILITY_MAP_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "MFK_SINGLE_STORE_CAPABILITY_MAP_R1.md"
+    "SPEC-identity-session.md"
   ],
-  "authority_impact": "DOCUMENTS_ONLY_SINGLE_STORE_PRODUCT_SCOPE_LOCK; NO_RUNTIME_AUTHORITY_CHANGE_IN_THIS_CANDIDATE",
+  "authority_impact": "DOCUMENTS_ONLY_IDENTITY_SESSION_SPEC; NO_RUNTIME_AUTHORITY_CHANGE_IN_THIS_CANDIDATE",
   "persistence_impact": "NONE",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
   "production_routing_impact": "NONE_IN_THIS_DOCS_ONLY_CANDIDATE",
   "expected_behavior_change": [
-    "The MFK launch target is explicitly bounded to one physical store.",
-    "Multi-store, group, franchise and enterprise platform capabilities are deferred.",
-    "The system is decomposed into eight independently specifiable single-store capabilities.",
-    "V2 and V3 assets must be classified for reuse before any broad rewrite."
+    "A 24-hour web session and separate rotating remembered-device credential are specified.",
+    "Admin, read-only Owner, MFP operator and Customer coarse authorization boundaries are specified.",
+    "Existing V2 and V3 identity resources are classified as keep, repair, recompose or drop.",
+    "Client-readable web session token persistence and multi-store identity scope are prohibited."
   ],
   "non_goals": [
     "No runtime source change.",
-    "No module specification or implementation plan in this capability-map candidate.",
+    "No implementation plan or runtime code in this specification candidate.",
     "No deploy, OTA, merge or production routing change.",
     "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
-    "No multi-store foundation or future-platform abstraction."
+    "No customer registration, password recovery, OTP, SSO or multi-store identity platform."
   ],
-  "rollback_sha": "2e32fb87b2c84801b11a5ea6b2102a00f2a3104c",
+  "rollback_sha": "5b107a08e38b75ec210d0378bece33a5ca63f7b6",
   "severity": "SOFT_BLOCK"
 }
