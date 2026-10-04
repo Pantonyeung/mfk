@@ -132,7 +132,7 @@ function OrderDetail({order,tenders,onOperation,onSplit,printSession,surface}:{
 }
 
 export function MfpOrdersWorkspace({surface,model,tenders,onOperation,onSplit,printSession}:{
-  surface:MfpOrderingSurface;model:MfpCanonicalOrdersReadModel;tenders:readonly MfpTenderConfig[];
+  surface:MfpOrderingSurface;model:Pick<MfpCanonicalOrdersReadModel,'readAt'|'orders'>;tenders:readonly MfpTenderConfig[];
   onOperation:(operation:MfpOrderOperation)=>void;onSplit:(order:MfpCanonicalOrder)=>void;printSession?:MfpPrintHardwareSession;
 }){
   const [lane,setLane]=useState<MfpOrderLane>('DIRECT');
