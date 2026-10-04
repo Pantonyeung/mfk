@@ -34,7 +34,7 @@ import {createMfpCanonicalOrderNativeAuthority} from './formal-business-native-t
 import {mfpSecurityPort} from './security-runtime.ts';
 
 type OperationsBinding=Readonly<{
-  authority:MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOrders'>>;
+  authority:MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOrders'|'readOperations'>>;
   splitCheckout:MfpA5CheckoutEntry;
   tenders:readonly MfpTenderConfig[];
 }>;
