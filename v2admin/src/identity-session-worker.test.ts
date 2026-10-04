@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import {createStaffPinVerifier} from '../../contracts/staff-auth-v1.ts';
+import worker from '../worker.ts';
 import {
   AdminSyncStore,
   MFK_WEB_SESSION_COOKIE,
@@ -86,13 +87,21 @@ async function runtime(){
     get:async(key:string)=>values.get(key),
     put:async(key:string,value:unknown)=>{values.set(key,value);},
     delete:async(key:string)=>{values.delete(key);},
-  }};
+    list:async({prefix}:{prefix:string})=>new Map([...values].filter(([key])=>key.startsWith(prefix))),
+  },getWebSockets:()=>[]};
   return{values,verifier,state,store:new AdminSyncStore(state as any,{})};
 }
 
 const authHeaders={
   origin:'https://admin.morefunos.com',
   'sec-fetch-site':'same-origin',
+  'x-mfk-csrf':'MFK_IDENTITY_V1',
+  'content-type':'application/json',
+};
+
+const ownerAuthHeaders={
+  origin:'https://owner.morefunos.com',
+  'sec-fetch-site':'same-site',
   'x-mfk-csrf':'MFK_IDENTITY_V1',
   'content-type':'application/json',
 };
@@ -108,6 +117,21 @@ async function login(harness:Awaited<ReturnType<typeof runtime>>,loginId='owner'
     method:'POST',headers:authHeaders,body:JSON.stringify({loginId,challengeId:challenge.challengeId,proofHex,deviceId:'admin-browser-1',rememberDevice}),
   }));
   return{challengeResponse,response,body:await response.json() as any,cookie:String(response.headers.get('set-cookie')||'').split(';')[0]};
+}
+
+async function loginOwner(harness:Awaited<ReturnType<typeof runtime>>,overrides:Record<string,unknown>={}){
+  const loginId='owner';
+  const challengeResponse=await harness.store.fetch(new Request('https://internal/owner/auth/challenge',{
+    method:'POST',headers:ownerAuthHeaders,body:JSON.stringify({loginId}),
+  }));
+  const challenge=await challengeResponse.json() as any;
+  const message='MFK_OWNER_LOGIN_V1\n'+challenge.challengeId+'\n'+loginId+'\n'+challenge.nonce;
+  const proofHex=await proof(harness.verifier.hashHex,message);
+  const response=await harness.store.fetch(new Request('https://internal/owner/auth/verify',{
+    method:'POST',headers:ownerAuthHeaders,
+    body:JSON.stringify({loginId,challengeId:challenge.challengeId,proofHex,deviceId:'owner-browser-1',...overrides}),
+  }));
+  return{challengeResponse,response,body:await response.json() as any,cookie:responseCookie(response,MFK_WEB_SESSION_COOKIE)};
 }
 
 function responseCookie(response:Response,name:string){
@@ -273,5 +297,106 @@ describe('MFK canonical Admin identity session',()=>{
     const response=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{headers:{cookie:remembered}}));
     expect(response.status).toBe(401);
     expect([...harness.values.keys()].filter(key=>key.startsWith('identity:remember:'))).toHaveLength(0);
+  });
+});
+
+describe('MFK canonical Owner read-only session',()=>{
+  it('uses generic auth failures and requires the Owner CSRF boundary',async()=>{
+    const harness=await runtime();
+    const challengeResponse=await harness.store.fetch(new Request('https://internal/owner/auth/challenge',{
+      method:'POST',headers:ownerAuthHeaders,body:JSON.stringify({loginId:'missing'}),
+    }));
+    expect(challengeResponse.status).toBe(201);
+    const challenge=await challengeResponse.json() as any;
+    const failed=await harness.store.fetch(new Request('https://internal/owner/auth/verify',{
+      method:'POST',headers:ownerAuthHeaders,
+      body:JSON.stringify({loginId:'missing',challengeId:challenge.challengeId,proofHex:'0'.repeat(64),deviceId:'owner-browser-1'}),
+    }));
+    expect(failed.status).toBe(401);
+    expect(await failed.json()).toEqual({code:'AUTH_UNAUTHORIZED'});
+
+    const noCsrf=await harness.store.fetch(new Request('https://internal/owner/auth/challenge',{
+      method:'POST',headers:{origin:'https://owner.morefunos.com','content-type':'application/json'},body:JSON.stringify({loginId:'owner'}),
+    }));
+    expect(noCsrf.status).toBe(403);
+  });
+
+  it('returns a 24-hour safe view fixed to OWNER_READ_ONLY and ignores client role or store claims',async()=>{
+    const harness=await runtime();
+    const current=await loginOwner(harness,{role:'ADMIN',storeId:'OTHER',permissions:['PUBLISH_CONFIG']});
+    expect(current.challengeResponse.status).toBe(201);
+    expect(current.response.status).toBe(201);
+    expect(current.body).toMatchObject({
+      schema:'MFK_IDENTITY_SESSION_V1',state:'AUTHENTICATED',actorId:'owner-1',displayName:'Owner',
+      role:'OWNER_READ_ONLY',deviceId:'owner-browser-1',storeId:'MF01',scope:'STORE',
+    });
+    expect(current.body).not.toHaveProperty('sessionToken');
+    expect(current.body).not.toHaveProperty('permissions');
+    expect(current.cookie).toContain('__Host-mfk_session=');
+    expect(Date.parse(current.body.expiresAt)-Date.parse(current.body.issuedAt)).toBe(24*60*60*1000);
+    const rawToken=decodeURIComponent(current.cookie.split('=')[1]!);
+    const sessionKeys=[...harness.values.keys()].filter(key=>key.startsWith('identity:session:'));
+    expect(sessionKeys).toHaveLength(1);
+    expect(sessionKeys[0]).not.toContain(rawToken);
+    expect(JSON.stringify(harness.values.get(sessionKeys[0]!))).not.toContain(rawToken);
+
+    const readback=await harness.store.fetch(new Request('https://internal/owner/auth/session',{headers:{cookie:current.cookie}}));
+    expect(readback.status).toBe(200);
+    expect(await readback.json()).toEqual(current.body);
+
+    const legacyHeader=await harness.store.fetch(new Request('https://internal/owner/auth/session',{headers:{'x-mfk-owner-session':rawToken}}));
+    expect(legacyHeader.status).toBe(401);
+  });
+
+  it.each([
+    '/owner/snapshot',
+    '/owner/channels',
+    '/owner/sellability',
+    '/owner/planning?monthKey=2026-10',
+  ])('allows authenticated Owner read route %s',async path=>{
+    const harness=await runtime();
+    const current=await loginOwner(harness);
+    const response=await harness.store.fetch(new Request('https://internal'+path,{headers:{cookie:current.cookie}}));
+    expect(response.status).toBe(200);
+  });
+
+  it.each([
+    ['POST','/owner/sellability'],
+    ['POST','/owner/planning'],
+    ['POST','/identity/admin/authorize-mutation'],
+    ['POST','/admin-browser/versions/rollback?storeId=MF01'],
+    ['PUT','/admin-browser/draft?storeId=MF01'],
+    ['DELETE','/admin-browser/draft?storeId=MF01'],
+    ['POST','/admin-browser/draft/products?storeId=MF01'],
+    ['POST','/admin-browser/draft/publish?storeId=MF01'],
+    ['POST','/admin-browser/publish?storeId=MF01'],
+    ['POST','/publish'],
+    ['POST','/refunds'],
+  ] as const)('rejects Owner mutation %s %s before parsing client authority claims',async(method,path)=>{
+    const harness=await runtime();
+    const current=await loginOwner(harness);
+    const response=await harness.store.fetch(new Request('https://internal'+path,{
+      method,
+      headers:{...ownerAuthHeaders,cookie:current.cookie},
+      body:JSON.stringify({role:'ADMIN',storeId:'OTHER',permissions:['PUBLISH_CONFIG']}),
+    }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({code:'OWNER_READ_ONLY'});
+  });
+});
+
+describe('MFK Owner public route single-store boundary',()=>{
+  it('rejects a client-selected non-MF01 store before Durable Object routing',async()=>{
+    let routed=false;
+    const env={ADMIN_SYNC:{
+      idFromName:()=>{routed=true;return 'unexpected-id';},
+      get:()=>({fetch:async()=>new Response('{}',{status:200})}),
+    }};
+    const response=await worker.fetch(new Request('https://admin.morefunos.com/api/owner/snapshot?storeId=OTHER',{
+      headers:{origin:'https://owner.morefunos.com'},
+    }),env as any);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({code:'OWNER_STORE_FORBIDDEN'});
+    expect(routed).toBe(false);
   });
 });

@@ -30,7 +30,7 @@ function cors(request){
   return CORS_ORIGINS.has(origin)?{
     'access-control-allow-origin':origin,
     'access-control-allow-methods':'GET,POST,PUT,DELETE,OPTIONS',
-    'access-control-allow-headers':'content-type,x-mfk-csrf,x-mfk-admin-publish-key,x-mfk-smm-session,x-mfk-owner-session,x-mfk-admin-session',
+    'access-control-allow-headers':'content-type,x-mfk-csrf,x-mfk-admin-publish-key,x-mfk-smm-session,x-mfk-admin-session',
     'access-control-allow-credentials':'true',
     'vary':'origin',
   }:{};
@@ -52,6 +52,12 @@ export function identityMutationAllowed(request){
   const site=request.headers.get('sec-fetch-site');
   const csrf=request.headers.get('x-mfk-csrf');
   return origin===ADMIN_ORIGIN&&(!site||site==='same-origin')&&csrf==='MFK_IDENTITY_V1';
+}
+export function ownerIdentityMutationAllowed(request){
+  const origin=request.headers.get('origin');
+  const site=request.headers.get('sec-fetch-site');
+  const csrf=request.headers.get('x-mfk-csrf');
+  return origin===OWNER_ORIGIN&&(!site||site==='same-origin'||site==='same-site')&&csrf==='MFK_IDENTITY_V1';
 }
 function cookieValue(request,name){
   const source=String(request.headers.get('cookie')||'');
@@ -1043,12 +1049,7 @@ export class AdminSyncStore{
   }
   async ownerIdentity(loginId){return this.staffIdentity(loginId,'OWNER');}
   async readOwnerSession(request){
-    const token=String(request.headers.get('x-mfk-owner-session')||'').trim();if(token.length<32||token.length>256)return null;
-    const key='owner:session:'+await sha256(token);const session=await this.state.storage.get(key);if(!session)return null;
-    const expiresAt=Date.parse(String(session.expiresAt||''));if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()){await this.state.storage.delete(key);return null;}
-    const current=await this.staffIdentityById(String(session.staffId||''),'OWNER');if(!current){await this.state.storage.delete(key);return null;}
-    const value={staffId:String(current.staff.staffId||''),loginId:String(current.loginId||''),displayName:String(current.staff.name||current.staff.staffId||''),role:'OWNER',scope:String(current.staff.scope||'STORE'),permissions:rows(current.staff.permissions).map(String),sessionToken:token,createdAt:String(session.createdAt||''),expiresAt:String(session.expiresAt||''),lastSeenAt:new Date().toISOString()};
-    await this.state.storage.put(key,{...session,staffId:value.staffId,lastSeenAt:value.lastSeenAt});return value;
+    return this.readIdentitySession(request,'OWNER_READ_ONLY','OWNER');
   }
   async readAdminBrowserSession(request){
     const identity=await this.readIdentityAdminSession(request);
@@ -1087,13 +1088,13 @@ export class AdminSyncStore{
       verifierHash:String(verifier.hashHex||''),
     }));
   }
-  identitySessionView(current,session){
+  identitySessionView(current,session,role='ADMIN'){
     return validateIdentitySessionView({
       schema:MFK_IDENTITY_SESSION_SCHEMA,
       state:'AUTHENTICATED',
       actorId:String(current.staff.staffId||''),
       displayName:String(current.staff.name||current.staff.staffId||''),
-      role:'ADMIN',
+      role,
       deviceId:String(session.deviceId||''),
       storeId:MFK_SINGLE_STORE_ID,
       scope:'STORE',
@@ -1102,16 +1103,22 @@ export class AdminSyncStore{
     });
   }
   async issueIdentityAdminSession(current,deviceId){
+    return this.issueIdentitySession(current,deviceId,'ADMIN');
+  }
+  async issueIdentityOwnerSession(current,deviceId){
+    return this.issueIdentitySession(current,deviceId,'OWNER_READ_ONLY');
+  }
+  async issueIdentitySession(current,deviceId,role){
     const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
     const issuedAtMs=Date.now();
     const issuedAt=new Date(issuedAtMs).toISOString();
     const expiresAt=new Date(issuedAtMs+MFK_WEB_SESSION_MAX_LIFETIME_MS).toISOString();
     const session={
-      actorId:String(current.staff.staffId||''),deviceId,storeId:MFK_SINGLE_STORE_ID,issuedAt,expiresAt,lastSeenAt:issuedAt,
+      actorId:String(current.staff.staffId||''),deviceId,storeId:MFK_SINGLE_STORE_ID,role,issuedAt,expiresAt,lastSeenAt:issuedAt,
       identityFingerprint:await this.identityStaffFingerprint(current),
     };
     await this.state.storage.put('identity:session:'+await sha256(token),session);
-    return{token,view:this.identitySessionView(current,session)};
+    return{token,view:this.identitySessionView(current,session,role)};
   }
   async issueRememberedDevice(current,deviceId){
     const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
@@ -1153,20 +1160,25 @@ export class AdminSyncStore{
     if(token.length>=32&&token.length<=256)await this.state.storage.delete('identity:remember:'+await sha256(token));
   }
   async readIdentityAdminSession(request){
+    return this.readIdentitySession(request,'ADMIN','ADMIN');
+  }
+  async readIdentitySession(request,expectedRole,purpose){
     const token=cookieValue(request,MFK_WEB_SESSION_COOKIE);
     if(token.length<32||token.length>256)return null;
     const key='identity:session:'+await sha256(token);
     const session=await this.state.storage.get(key);
     if(!session)return null;
+    const role=String(session.role||'ADMIN');
+    if(role!==expectedRole)return null;
     const expiresAt=Date.parse(String(session.expiresAt||''));
     if(!Number.isFinite(expiresAt)||expiresAt<=Date.now()||String(session.storeId||'')!==MFK_SINGLE_STORE_ID){
       await this.state.storage.delete(key);return null;
     }
-    const current=await this.staffIdentityById(String(session.actorId||''),'ADMIN');
+    const current=await this.staffIdentityById(String(session.actorId||''),purpose);
     if(!current||String(session.identityFingerprint||'')!==await this.identityStaffFingerprint(current)){
       await this.state.storage.delete(key);return null;
     }
-    let view;try{view=this.identitySessionView(current,session);}catch{await this.state.storage.delete(key);return null;}
+    let view;try{view=this.identitySessionView(current,session,role);}catch{await this.state.storage.delete(key);return null;}
     await this.state.storage.put(key,{...session,lastSeenAt:new Date().toISOString()});
     return view;
   }
@@ -1667,6 +1679,11 @@ export class AdminSyncStore{
 
   async fetch(request){
     const url=new URL(request.url);
+    const ownerAuthMutation=url.pathname==='/owner/auth/challenge'||url.pathname==='/owner/auth/verify'||url.pathname==='/owner/auth/session';
+    if(!ownerAuthMutation&&!['GET','HEAD','OPTIONS'].includes(request.method)){
+      const ownerSession=await this.readOwnerSession(request);
+      if(ownerSession)return json({code:'OWNER_READ_ONLY'},403);
+    }
     if(url.pathname==='/authorize-admin'){
       if(!await this.authorizeAdminRead(request))return json({code:'ADMIN_READ_UNAUTHORIZED'},401);
       return json({ok:true});
@@ -1786,34 +1803,50 @@ export class AdminSyncStore{
     }
 
     if(url.pathname==='/owner/auth/challenge'&&request.method==='POST'){
+      if(!ownerIdentityMutationAllowed(request))return json({code:'AUTH_FORBIDDEN'},403);
       let body;try{body=await request.json();}catch{return json({code:'OWNER_AUTH_INPUT_INVALID'},400);}
-      const loginId=String(body?.loginId||body?.staffId||'').trim(),current=await this.ownerIdentity(loginId);
-      if(!current)return json({code:'OWNER_AUTH_UNAVAILABLE',message:'Owner 身份或 PIN 尚未可用'},401);
+      const loginId=String(body?.loginId||body?.staffId||'').trim();
+      if(!loginId||loginId.length>160)return json({code:'OWNER_AUTH_INPUT_INVALID'},400);
+      const rate=await this.identityLoginAllowed(loginId);
+      if(!rate.allowed)return json({code:'AUTH_RETRY_LATER'},429);
+      const current=await this.ownerIdentity(loginId);
       const challengeId=crypto.randomUUID(),nonce=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),expiresAt=new Date(Date.now()+2*60*1000).toISOString();
-      await this.state.storage.put('owner:challenge:'+challengeId,{loginId,staffId:String(current.staff.staffId||''),nonce,expiresAt,revision:Number(current.active.revision)||0,fingerprint:String(current.active.fingerprint||'')});
-      return json({challengeId,loginId,nonce,saltHex:String(current.verifier.saltHex),iterations:Number(current.verifier.iterations),expiresAt},201);
+      await this.state.storage.put('owner:challenge:'+challengeId,{
+        loginId,staffId:current?String(current.staff.staffId||''):'',nonce,expiresAt,
+        revision:current?Number(current.active.revision)||0:0,
+        fingerprint:current?String(current.active.fingerprint||''):'',rateKey:rate.key,
+      });
+      return json({challengeId,loginId,nonce,saltHex:current?String(current.verifier.saltHex):crypto.randomUUID().replaceAll('-',''),iterations:current?Number(current.verifier.iterations):120000,expiresAt},201);
     }
     if(url.pathname==='/owner/auth/verify'&&request.method==='POST'){
+      if(!ownerIdentityMutationAllowed(request))return json({code:'AUTH_FORBIDDEN'},403);
       let body;try{body=await request.json();}catch{return json({code:'OWNER_AUTH_INPUT_INVALID'},400);}
-      const loginId=String(body?.loginId||body?.staffId||'').trim(),challengeId=String(body?.challengeId||'').trim(),proofHex=String(body?.proofHex||'').trim().toLowerCase();
-      if(!loginId||!challengeId||!(/^[0-9a-f]{64}$/i.test(proofHex)))return json({code:'OWNER_AUTH_PROOF_INVALID'},400);
-      const challengeKey='owner:challenge:'+challengeId,challenge=await this.state.storage.get(challengeKey);if(!challenge)return json({code:'OWNER_AUTH_CHALLENGE_NOT_FOUND'},401);
-      await this.state.storage.delete(challengeKey);
-      if(String(challenge.loginId)!==loginId)return json({code:'OWNER_AUTH_CHALLENGE_MISMATCH'},401);
-      if(!Number.isFinite(Date.parse(String(challenge.expiresAt||'')))||Date.parse(String(challenge.expiresAt))<=Date.now())return json({code:'OWNER_AUTH_CHALLENGE_EXPIRED'},401);
-      const current=await this.ownerIdentity(loginId);if(!current)return json({code:'OWNER_AUTH_UNAVAILABLE'},401);
-      if(String(challenge.staffId)!==String(current.staff.staffId||''))return json({code:'OWNER_AUTH_IDENTITY_CHANGED'},409);
-      if(Number(challenge.revision)!==Number(current.active.revision)||String(challenge.fingerprint)!==String(current.active.fingerprint||''))return json({code:'OWNER_AUTH_CONFIG_CHANGED'},409);
-      const message='MFK_OWNER_LOGIN_V1\n'+challengeId+'\n'+loginId+'\n'+String(challenge.nonce||''),expected=await ownerHmacHex(String(current.verifier.hashHex),message);
-      if(!ownerSameHex(expected,proofHex))return json({code:'OWNER_AUTH_UNAUTHORIZED',message:'PIN 不正確'},401);
-      const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),createdAt=new Date().toISOString(),expiresAt=new Date(Date.now()+10*365*24*60*60*1000).toISOString();
-      const staffId=String(current.staff.staffId||'');
-      await this.state.storage.put('owner:session:'+await sha256(token),{staffId,createdAt,lastSeenAt:createdAt,expiresAt});
-      return json({ok:true,staffId,loginId:String(current.loginId||loginId),displayName:String(current.staff.name||loginId),role:'OWNER',scope:String(current.staff.scope||'STORE'),permissions:rows(current.staff.permissions).map(String),sessionToken:token,expiresAt},201);
+      const loginId=String(body?.loginId||body?.staffId||'').trim(),challengeId=String(body?.challengeId||'').trim(),proofHex=String(body?.proofHex||'').trim().toLowerCase(),deviceId=String(body?.deviceId||'').trim();
+      if(!loginId||!challengeId||!deviceId||deviceId.length>160||!(/^[0-9a-f]{64}$/i.test(proofHex)))return json({code:'OWNER_AUTH_PROOF_INVALID'},400);
+      const challengeKey='owner:challenge:'+challengeId,challenge=await this.state.storage.get(challengeKey);
+      if(challenge)await this.state.storage.delete(challengeKey);
+      const current=challenge&&String(challenge.staffId||'')?await this.ownerIdentity(loginId):null;
+      const validChallenge=Boolean(
+        challenge&&String(challenge.loginId||'')===loginId&&
+        Number.isFinite(Date.parse(String(challenge.expiresAt||'')))&&Date.parse(String(challenge.expiresAt||''))>Date.now()&&
+        current&&String(challenge.staffId||'')===String(current.staff.staffId||'')&&
+        Number(challenge.revision)===Number(current.active.revision)&&String(challenge.fingerprint||'')===String(current.active.fingerprint||'')
+      );
+      const message='MFK_OWNER_LOGIN_V1\n'+challengeId+'\n'+loginId+'\n'+String(challenge?.nonce||''),expected=await ownerHmacHex(validChallenge&&current?String(current.verifier.hashHex):'0'.repeat(64),message);
+      if(!validChallenge||!ownerSameHex(expected,proofHex))return json({code:'AUTH_UNAUTHORIZED'},401);
+      if(!current)return json({code:'AUTH_UNAUTHORIZED'},401);
+      const issued=await this.issueIdentityOwnerSession(current,deviceId);
+      if(challenge?.rateKey)await this.state.storage.delete(String(challenge.rateKey));
+      return json(issued.view,201,{'set-cookie':identitySessionSetCookie(issued.token)});
     }
     if(url.pathname==='/owner/auth/session'){
-      if(request.method==='GET'){const session=await this.readOwnerSession(request);return session?json({ok:true,...session}):json({code:'OWNER_SESSION_UNAUTHORIZED'},401);}
-      if(request.method==='POST'){const token=String(request.headers.get('x-mfk-owner-session')||'').trim();if(token)await this.state.storage.delete('owner:session:'+await sha256(token));return json({state:'LOGGED_OUT'});}
+      if(request.method==='GET'){const session=await this.readOwnerSession(request);return session?json(session):json({code:'OWNER_SESSION_UNAUTHORIZED'},401);}
+      if(request.method==='POST'){
+        if(!ownerIdentityMutationAllowed(request))return json({code:'AUTH_FORBIDDEN'},403);
+        const token=cookieValue(request,MFK_WEB_SESSION_COOKIE);
+        if(token.length>=32&&token.length<=256)await this.state.storage.delete('identity:session:'+await sha256(token));
+        return json({state:'LOGGED_OUT'},200,{'set-cookie':identitySessionClearCookie()});
+      }
       return json({code:'METHOD_NOT_ALLOWED'},405);
     }
     if(url.pathname==='/owner/snapshot'&&request.method==='GET'){
@@ -1829,10 +1862,7 @@ export class AdminSyncStore{
     if(url.pathname==='/owner/sellability'){
       const session=await this.readOwnerSession(request);if(!session)return json({code:'OWNER_SESSION_UNAUTHORIZED'},401);
       if(request.method==='GET')return json({items:await this.ownerSellabilityReadModel(),observedAt:new Date().toISOString()});
-      if(request.method==='POST'){
-        let input;try{input=await request.json();}catch{return json({state:'UNKNOWN',message:'售罄操作格式無效',targets:[]},400);}
-        return json(await this.ownerSellabilityCommand(session,input));
-      }
+      if(request.method==='POST')return json({code:'OWNER_READ_ONLY'},403);
       return json({code:'METHOD_NOT_ALLOWED'},405);
     }
     if(url.pathname==='/owner/planning'){
@@ -1842,10 +1872,7 @@ export class AdminSyncStore{
         if(!validMonthKey(monthKey))return json({code:'OWNER_PLAN_MONTH_INVALID'},400);
         return json(await this.ownerPlanningSnapshot(monthKey));
       }
-      if(request.method==='POST'){
-        let input;try{input=await request.json();}catch{return json({code:'OWNER_PLAN_INPUT_INVALID'},400);}
-        return json(await this.saveOwnerMonthlyPlan(session,input));
-      }
+      if(request.method==='POST')return json({code:'OWNER_READ_ONLY'},403);
       return json({code:'METHOD_NOT_ALLOWED'},405);
     }
 
@@ -2474,7 +2501,9 @@ export default {
     if(url.pathname.startsWith('/api/owner/')){
       if(request.method==='OPTIONS')return new Response(null,{status:204,headers:cors(request)});
       const origin=request.headers.get('origin')||'';if(origin!==OWNER_ORIGIN&&origin!==ADMIN_ORIGIN)return json({code:'OWNER_ORIGIN_FORBIDDEN'},403,cors(request));
-      const storeId=storeIdFrom(url),id=env.ADMIN_SYNC.idFromName(storeId),stub=env.ADMIN_SYNC.get(id),target=new URL(request.url);
+      const storeId=storeIdFrom(url);
+      if(storeId!==MFK_SINGLE_STORE_ID)return json({code:'OWNER_STORE_FORBIDDEN'},403,cors(request));
+      const id=env.ADMIN_SYNC.idFromName(MFK_SINGLE_STORE_ID),stub=env.ADMIN_SYNC.get(id),target=new URL(request.url);
       target.pathname='/owner/'+url.pathname.slice('/api/owner/'.length);
       const response=await stub.fetch(new Request(target.toString(),request)),headers=new Headers(response.headers);
       for(const [key,value] of Object.entries(cors(request)))headers.set(key,value);

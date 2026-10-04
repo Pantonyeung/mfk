@@ -51,8 +51,21 @@ test('owner production source has bounded read networking and zero transaction a
   for(const pattern of forbidden)assert.equal(pattern.test(source),false,String(pattern));
   const cloud=fs.readFileSync(path.join(srcRoot,'cloud-runtime.ts'),'utf8');
   assert.match(cloud,/\/api\/owner\/snapshot/);
-  assert.match(cloud,/x-mfk-owner-session/);
+  assert.match(cloud,/credentials:'same-origin'/);
+  assert.doesNotMatch(cloud,/https:\/\/admin\.morefunos\.com/);
+  assert.doesNotMatch(cloud,/x-mfk-owner-session|sessionToken|mfk\.owner\.session\.v1|localStorage/);
   assert.doesNotMatch(cloud,/x-mfk-admin-publish-key|\/api\/projection\/orders/);
+});
+
+test('Owner uses the canonical cookie session and exposes only an OWNER_READ_ONLY safe view',()=>{
+  const cloud=fs.readFileSync(path.join(srcRoot,'cloud-runtime.ts'),'utf8');
+  const types=fs.readFileSync(path.join(srcRoot,'product-types.ts'),'utf8');
+  assert.match(cloud,/x-mfk-csrf/);
+  assert.match(cloud,/MFK_IDENTITY_V1/);
+  assert.match(cloud,/deviceId/);
+  assert.match(cloud,/OWNER_READ_ONLY/);
+  assert.match(types,/OWNER_READ_ONLY/);
+  assert.doesNotMatch(types,/sessionToken/);
 });
 
 test('local Owner workspace is durable and explicitly non-authoritative',()=>{
@@ -731,6 +744,7 @@ test('Owner read runtime refreshes without enabling bounded mutation transport',
   assert.match(app,/visibilitychange/);
   assert.match(app,/15000/);
   assert.doesNotMatch(cloud,/requestBoundedAction\s*:/);
+  assert.doesNotMatch(cloud,/savePlanning:|commandSellability:|saveOwnerPlanning|commandOwnerSellability/);
 });
 
 

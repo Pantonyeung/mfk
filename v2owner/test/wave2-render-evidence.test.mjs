@@ -58,7 +58,11 @@ const snapshot={
   ],
   observedAt,
 };
-const session={staffId:'owner',loginId:'owner',displayName:'Panton',role:'OWNER',scope:'STORE',permissions:['OWNER_READ'],sessionToken:'x'.repeat(64)};
+const sessionIssuedAt=new Date().toISOString();
+const session={
+  schema:'MFK_IDENTITY_SESSION_V1',state:'AUTHENTICATED',actorId:'owner',displayName:'Panton',role:'OWNER_READ_ONLY',
+  deviceId:'owner-render-evidence',storeId:'MF01',scope:'STORE',issuedAt:sessionIssuedAt,expiresAt:new Date(Date.parse(sessionIssuedAt)+24*60*60*1000).toISOString(),
+};
 
 function chromePath(){
   return ['/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium','/usr/bin/chromium-browser'].find(existsSync);

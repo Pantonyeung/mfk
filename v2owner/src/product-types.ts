@@ -495,14 +495,16 @@ export interface OwnerBoundedAction {
 }
 
 export interface OwnerAuthSession {
-  readonly staffId:string;
-  readonly loginId:string;
+  readonly schema:'MFK_IDENTITY_SESSION_V1';
+  readonly state:'AUTHENTICATED';
+  readonly actorId:string;
   readonly displayName:string;
-  readonly role:'OWNER';
-  readonly scope:string;
-  readonly permissions:readonly string[];
-  readonly sessionToken:string;
-  readonly expiresAt?:string;
+  readonly role:'OWNER_READ_ONLY';
+  readonly deviceId:string;
+  readonly storeId:'MF01';
+  readonly scope:'STORE';
+  readonly issuedAt:string;
+  readonly expiresAt:string;
 }
 
 export interface OwnerRuntimePort {

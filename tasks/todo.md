@@ -147,15 +147,16 @@ Plan：`tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Owner safe Session View role固定為 `OWNER_READ_ONLY`。
-- [ ] Owner read routes成功；sellability、planning、config、publish及其他 mutation一律 `403 OWNER_READ_ONLY`。
-- [ ] 改 UI payload、role或storeId不能提升權限。
+- [x] Owner safe Session View role固定為 `OWNER_READ_ONLY`；24 小時 canonical HttpOnly cookie readback不暴露token或permission。
+- [x] Owner snapshot／channels／sellability／planning read routes成功；sellability、planning、Admin draft、rollback、publish、direct publish／refund等 mutation一律 `403 OWNER_READ_ONLY`。
+- [x] 改 UI payload、role、permission或storeId不能提升權限；public Owner route在 Durable Object routing 前拒絕非 `MF01`；Owner browser亦不再保存／傳送legacy session token。
 
 **Verification:**
 
-- [ ] `npm --prefix v2admin test -- src/identity-session-worker.test.ts`
-- [ ] `npm --prefix v2admin run build`
-- [ ] Route matrix test列出並拒絕每個 Owner mutation endpoint。
+- [x] `npm --prefix v2admin test -- src/identity-session-worker.test.ts` — 33/33 PASS。
+- [x] `npm --prefix v2admin run build` — PASS（既有chunk-size warning）。
+- [x] Route matrix列出Owner business、Admin draft／rollback／publish及direct publish／refund mutation並全數拒絕；`v2admin`完整測試42 files／337 tests PASS。
+- [x] `v2owner` read-only cookie transport＋same-origin gateway regression（排除需Chromium實機render evidence）62/62 PASS，build PASS。
 
 **Dependencies:** Task 3
 

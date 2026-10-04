@@ -27,7 +27,7 @@ describe('MFK Admin Cloudflare H2 + config sync runtime',()=>{
     expect(worker).toContain("const CUSTOMER_ORIGIN='https://order.morefunos.com'");
     expect(worker).toContain("const OWNER_ORIGIN='https://owner.morefunos.com'");
     expect(worker).toContain('CORS_ORIGINS=new Set([ADMIN_ORIGIN,SMT_ORIGIN,CUSTOMER_ORIGIN,OWNER_ORIGIN])');
-    expect(worker).toContain('x-mfk-owner-session');
+    expect(worker).not.toContain('x-mfk-owner-session');
     expect(worker).toContain("if(origin!==ADMIN_ORIGIN)return false");
     expect(worker).toContain("if(site&&site!=='same-origin')return false");
   });

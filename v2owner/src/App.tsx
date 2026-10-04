@@ -148,7 +148,7 @@ export function App(){
     const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},15000);
     document.addEventListener('visibilitychange',visible);window.addEventListener('focus',focus);
     return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',focus);};
-  },[port,ownerSession?.sessionToken]);
+  },[port,ownerSession?.expiresAt]);
 
   useEffect(()=>{
     const pop=()=>{
@@ -212,9 +212,9 @@ export function App(){
       return null;
     }
   };
-  useEffect(()=>{if(secondary==='planning'&&ownerSession)void loadPlanning(planning?.plan.monthKey);},[secondary,ownerSession?.sessionToken]);
-  useEffect(()=>{if(secondary==='channels'&&ownerSession)void loadChannels();},[secondary,ownerSession?.sessionToken]);
-  useEffect(()=>{if(secondary==='sellability'&&ownerSession)void loadSellability();},[secondary,ownerSession?.sessionToken]);
+  useEffect(()=>{if(secondary==='planning'&&ownerSession)void loadPlanning(planning?.plan.monthKey);},[secondary,ownerSession?.expiresAt]);
+  useEffect(()=>{if(secondary==='channels'&&ownerSession)void loadChannels();},[secondary,ownerSession?.expiresAt]);
+  useEffect(()=>{if(secondary==='sellability'&&ownerSession)void loadSellability();},[secondary,ownerSession?.expiresAt]);
 
   const login=async()=>{
     if(!port?.loginOwner||loginBusy)return;
