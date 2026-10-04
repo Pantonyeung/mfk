@@ -1,41 +1,39 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_TASK4_ADMIN_CLIENT",
-  "base_sha": "f9fcb2904b8ecba8e33d97c3e1713c1b5696d9cc",
+  "capability": "MFK_IDENTITY_SESSION_TASK5_COOKIE_CLIENTS",
+  "base_sha": "56e1fc1ed99870686e3199a0088aceb3c0d530c0",
   "root_control": "#22",
   "product_control": "OWNER_APPROVED_IDENTITY_SESSION_PLAN_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
     "v2admin/worker.ts",
     "v2admin/src/admin-browser-session.ts",
-    "v2admin/src/AdminCanonicalBootstrap.tsx",
-    "v2admin/src/admin-control-plane.css",
-    "v2admin/src/admin-canonical-normal-browser.test.ts",
-    "v2admin/src/admin-canonical-browser.test.ts",
+    "v2admin/src/admin-query-client.ts",
+    "v2admin/src/admin-sync-client.ts",
+    "v2admin/src/admin-cookie-transport.test.ts",
     "v2admin/src/migration-firewall.test.ts",
-    "v2admin/src/identity-session-worker.test.ts",
     "tasks/todo.md"
   ],
-  "authority_impact": "ADMIN_UI_ADOPTS_CANONICAL_COOKIE_SESSION_READBACK; EXISTING_ADMIN_BROWSER_ROUTES_ACCEPT_COOKIE_AUTHORITY_WITH_LEGACY_HEADER_FALLBACK_UNTIL_TASK5",
-  "persistence_impact": "REMOVES_BROWSER_SESSION_CREDENTIAL_PERSISTENCE; RETAINS_ONLY_NON_SECRET_DEVICE_ID_IN_LOCAL_STORAGE",
+  "authority_impact": "ADMIN_QUERY_AND_SYNC_CLIENTS_USE_CANONICAL_HTTPONLY_COOKIE_AUTHORITY; A_401_MAY_CAUSE_ONE_SESSION_READBACK_AND_AT_MOST_ONE_RETRY",
+  "persistence_impact": "NONE; NO_NEW_CLIENT_CREDENTIAL_OR_SESSION_PERSISTENCE",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
-  "production_routing_impact": "NO_NEW_PUBLIC_ROUTE; ADDITIVE_COOKIE_AUTH_FALLBACK_ON_EXISTING_ADMIN_BROWSER_ROUTES",
+  "production_routing_impact": "NONE",
   "expected_behavior_change": [
-    "Admin startup always performs canonical session readback and never trusts a stored browser token.",
-    "Login, remembered Continue, refresh and logout use cookie credentials with safe Session View responses.",
-    "Legacy browser session storage is purged and only a non-secret stable device ID is retained.",
-    "Existing Admin browser endpoints accept the new cookie session while legacy header callers remain compatible."
+    "Admin query and publish requests never read or transmit a browser session token.",
+    "Cookie-authenticated requests include credentials and perform one canonical session readback after a 401.",
+    "A retry occurs only when readback confirms a current session, and it can occur at most once.",
+    "Keeta browser client, provider credentials, automatic token refresh, payloads and provider runtime contract remain byte-for-byte unchanged."
   ],
   "non_goals": [
-    "No removal of legacy Admin custom-header support; that remains Task 5.",
+    "No removal of legacy server-side custom-header compatibility; client removal is the bounded Task 5 scope.",
     "No deploy, OTA, merge or production routing change.",
     "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
     "No customer registration, password recovery, OTP, SSO or multi-store identity platform.",
-    "No Admin sync or Keeta downstream client cleanup; that remains Task 5.",
-    "No changes outside Task 4 Admin session UI, cookie bridge, focused tests, manifest and task status."
+    "No change to Keeta browser client, OAuth, long-lived connection, provider token auto-refresh, provider mutation or webhook semantics.",
+    "No changes outside Task 5 cookie transport, one-readback retry, focused tests, manifest and task status."
   ],
-  "rollback_sha": "f9fcb2904b8ecba8e33d97c3e1713c1b5696d9cc",
+  "rollback_sha": "56e1fc1ed99870686e3199a0088aceb3c0d530c0",
   "severity": "SOFT_BLOCK"
 }

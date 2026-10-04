@@ -1103,8 +1103,9 @@ export class AdminSyncStore{
   }
   async issueIdentityAdminSession(current,deviceId){
     const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
-    const issuedAt=new Date().toISOString();
-    const expiresAt=new Date(Date.now()+MFK_WEB_SESSION_MAX_LIFETIME_MS).toISOString();
+    const issuedAtMs=Date.now();
+    const issuedAt=new Date(issuedAtMs).toISOString();
+    const expiresAt=new Date(issuedAtMs+MFK_WEB_SESSION_MAX_LIFETIME_MS).toISOString();
     const session={
       actorId:String(current.staff.staffId||''),deviceId,storeId:MFK_SINGLE_STORE_ID,issuedAt,expiresAt,lastSeenAt:issuedAt,
       identityFingerprint:await this.identityStaffFingerprint(current),
@@ -1114,8 +1115,9 @@ export class AdminSyncStore{
   }
   async issueRememberedDevice(current,deviceId){
     const token=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
-    const issuedAt=new Date().toISOString();
-    const expiresAt=new Date(Date.now()+MFK_REMEMBER_MAX_AGE_SECONDS*1000).toISOString();
+    const issuedAtMs=Date.now();
+    const issuedAt=new Date(issuedAtMs).toISOString();
+    const expiresAt=new Date(issuedAtMs+MFK_REMEMBER_MAX_AGE_SECONDS*1000).toISOString();
     const record={
       actorId:String(current.staff.staffId||''),deviceId,storeId:MFK_SINGLE_STORE_ID,issuedAt,expiresAt,
       identityFingerprint:await this.identityStaffFingerprint(current),

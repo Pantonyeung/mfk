@@ -115,19 +115,19 @@ Plan：`tasks/plan.md`
 
 ## Task 5: 清除 Admin 下游 custom token headers
 
-**Description:** 將 Admin query、sync及Keeta proxy client改為 cookie transport，保留原有 canonical readback／retry語意，並新增 source firewall 防止 sessionToken復活。
+**Description:** 將 Admin query及sync client改為 cookie transport，保留原有 canonical readback／retry語意，並新增 source firewall 防止 sessionToken復活。Owner於2026-10-05明確鎖定Keeta長連線及token自動刷新不可改，Keeta browser／proxy不屬於本Task。
 
 **Acceptance criteria:**
 
-- [ ] query、sync、Keeta client不再讀 browser sessionToken或發 `x-mfk-admin-session`。
-- [ ] 401只觸發一次 canonical session readback；不以舊 token盲目重試。
-- [ ] Keeta credential及 provider contract完全不變。
+- [x] Admin query及sync client不再讀 browser sessionToken或發 `x-mfk-admin-session`；source firewall鎖死這兩條路徑復活。
+- [x] 401只觸發一次 canonical session readback，readback確認有效先最多retry一次；失敗publish保留outbox但不背景無限flush。
+- [x] Keeta browser client、Admin proxy、長連線、provider credential、token自動刷新、payload、OAuth及webhook全部不變。
 
 **Verification:**
 
-- [ ] `npm --prefix v2admin test -- src/migration-firewall.test.ts src/keeta-admin-proxy.test.ts`
-- [ ] `npm --prefix v2admin run build`
-- [ ] `rg -n "sessionToken|x-mfk-admin-session" v2admin/src` 只餘明確 migration test／禁止字串。
+- [x] Admin cookie transport focused gate（bounded readback／retry、publish outbox及migration firewall GREEN）。
+- [x] Admin完整測試（42 files／319 tests GREEN）及 `npm --prefix v2admin run build` GREEN（既有chunk-size warning）。
+- [x] `rg -n "sessionToken|x-mfk-admin-session" v2admin/src/admin-browser-session.ts v2admin/src/admin-query-client.ts v2admin/src/admin-sync-client.ts` 無命中；Keeta依Owner指示保持原樣。
 
 **Dependencies:** Task 4
 
@@ -135,9 +135,9 @@ Plan：`tasks/plan.md`
 
 - `v2admin/src/admin-query-client.ts`
 - `v2admin/src/admin-sync-client.ts`
-- `v2admin/src/keeta-live-client.ts`
+- `v2admin/src/keeta-live-client.ts`（Owner 2026-10-05明確排除，不修改）
 - `v2admin/src/migration-firewall.test.ts`
-- `v2admin/src/keeta-admin-proxy.test.ts`
+- `v2admin/src/keeta-admin-proxy.test.ts`（Owner 2026-10-05明確排除，不修改）
 
 **Estimated scope:** Medium
 

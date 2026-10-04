@@ -17,6 +17,7 @@ export interface RememberedAdminDevice{
 const STORE_ID='MF01';
 const DEVICE_STORAGE_KEY='mfk.admin.identity-device.v1';
 let currentSession:AdminBrowserSession|null=null;
+let sessionReadbackInFlight:Promise<AdminBrowserSession|null>|null=null;
 
 function purgeLegacyBrowserCredential(){
   try{window.localStorage.removeItem('mfk.admin.browser-session.v1');}catch{}
@@ -75,6 +76,9 @@ class AdminBrowserHttpError extends Error{
   readonly status:number;
   constructor(status:number,code:string){super(code);this.status=status;}
 }
+export function isAdminBrowserUnauthorized(error:unknown){
+  return error instanceof AdminBrowserHttpError&&error.status===401;
+}
 async function request(path:string,init:RequestInit={}){
   const response=await fetch(path,{...init,credentials:'include'});
   const body=await response.json().catch(()=>({})) as Record<string,unknown>;
@@ -122,6 +126,14 @@ export async function refreshAdminBrowserSession(){
     throw error;
   }
 }
+export async function fetchWithCanonicalAdminSessionReadback(input:RequestInfo|URL,init:RequestInit={}){
+  const run=()=>fetch(input,{...init,credentials:'include'});
+  const response=await run();
+  if(response.status!==401||!currentSession)return response;
+  sessionReadbackInFlight??=refreshAdminBrowserSession().finally(()=>{sessionReadbackInFlight=null;});
+  const confirmed=await sessionReadbackInFlight;
+  return confirmed?run():response;
+}
 export async function readRememberedAdminDevice(){
   purgeLegacyBrowserCredential();
   try{
@@ -160,9 +172,11 @@ export async function logoutAdminBrowser(forgetDevice=false){
 export async function readCanonicalAdminActive(){
   const session=readStoredAdminBrowserSession();
   if(!session)throw new Error('ADMIN_BROWSER_SESSION_REQUIRED');
-  const body=await request('/api/admin-browser/active?storeId='+encodeURIComponent(STORE_ID),{
+  const response=await fetchWithCanonicalAdminSessionReadback('/api/admin-browser/active?storeId='+encodeURIComponent(STORE_ID),{
     method:'GET',cache:'no-store',
   });
+  const body=await response.json().catch(()=>({})) as Record<string,unknown>;
+  if(!response.ok)throw new AdminBrowserHttpError(response.status,String(body.code||'ADMIN_BROWSER_HTTP_'+response.status));
   return validateMfkAdminConfigEnvelope(body);
 }
 

@@ -1,7 +1,7 @@
 import {createMfkAdminConfigEnvelope,validateMfkAdminConfigEnvelope,type MfkAdminConfigEnvelope,type MfkAdminConfigAck} from '../../contracts/admin-config-sync-v1.ts';
 import {projectStaffForRuntime} from '../../contracts/staff-auth-v1.ts';
 import {readActiveAdminRelease,readAdminReleases,readAdminStored,writeAdminStored,type ActiveAdminReleaseRef,type AdminRelease} from './admin-local-store.ts';
-import {readStoredAdminBrowserSession} from './admin-browser-session.ts';
+import {fetchWithCanonicalAdminSessionReadback,readStoredAdminBrowserSession} from './admin-browser-session.ts';
 
 const OUTBOX_KEY='sync-outbox.v1';
 const STATUS_KEY='sync-status.v1';
@@ -231,10 +231,11 @@ export async function queueAdminReleaseSync(release:AdminRelease,storeId='MF01')
 }
 
 let adminSyncFlushInFlight:Promise<AdminSyncStatus>|null=null;
+let adminSyncFlushRequested=false;
 
 export async function flushAdminSyncOutbox(){
   if(typeof window==='undefined'||typeof fetch==='undefined')return readAdminSyncStatus();
-  if(adminSyncFlushInFlight)return adminSyncFlushInFlight;
+  if(adminSyncFlushInFlight){adminSyncFlushRequested=true;return adminSyncFlushInFlight;}
 
   adminSyncFlushInFlight=(async()=>{
     while(true){
@@ -255,14 +256,17 @@ export async function flushAdminSyncOutbox(){
       try{
         const endpoint=browserSession?'/api/admin-browser/publish':'/api/admin-sync/publish';
         const headers:Record<string,string>={'content-type':'application/json'};
-        if(browserSession)headers['x-mfk-admin-session']=browserSession.sessionToken;
-        else headers['x-mfk-admin-publish-key']=key;
-        const response=await fetch(endpoint+'?storeId='+encodeURIComponent(next.storeId),{
+        if(!browserSession)headers['x-mfk-admin-publish-key']=key;
+        const path=endpoint+'?storeId='+encodeURIComponent(next.storeId);
+        const init:RequestInit={
           method:'POST',
-          credentials:'same-origin',
+          credentials:browserSession?'include':'same-origin',
           headers,
           body:JSON.stringify(next),
-        });
+        };
+        const response=browserSession
+          ?await fetchWithCanonicalAdminSessionReadback(path,init)
+          :await fetch(path,init);
         const body=await response.json().catch(()=>({})) as Record<string,unknown>;
         if(!response.ok)throw new Error(typeof body.code==='string'?body.code:'ADMIN_SYNC_PUBLISH_HTTP_'+response.status);
         const confirmed=validateAdminPublishConfirmation(body,next);
@@ -284,7 +288,7 @@ export async function flushAdminSyncOutbox(){
     }
   })().finally(()=>{
     adminSyncFlushInFlight=null;
-    if(readOutbox().length)void flushAdminSyncOutbox();
+    if(adminSyncFlushRequested){adminSyncFlushRequested=false;void flushAdminSyncOutbox();}
   });
 
   return adminSyncFlushInFlight;

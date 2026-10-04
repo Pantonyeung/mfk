@@ -33,9 +33,14 @@ describe('MFK Admin migration firewall',()=>{
       for(const pattern of forbidden){
         expect(pattern.test(source),path+' matched '+String(pattern)).toBe(false);
       }
+      if(!isKeetaClient){
+        expect(source,path+' retained a browser-readable session credential').not.toContain('sessionToken');
+        expect(source,path+' retained the legacy Admin session header').not.toContain('x-mfk-admin-session');
+      }
       if(isSyncClient){
         expect(source).toContain('/api/admin-sync/publish');
         expect(source).toContain('/api/admin-sync/acks');
+        expect(source).toContain('fetchWithCanonicalAdminSessionReadback');
       }
       if(isProjectionClient){
         expect(source).toContain('/api/projection/orders');
