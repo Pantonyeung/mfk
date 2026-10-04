@@ -358,7 +358,7 @@ export interface MfpOrderOperationsReadPort{
 export function createMfpOrderOperationsReadAdapter(input:Readonly<{
   storeId:string;
   readOperations:()=>Promise<unknown>;
-}>):Required<MfpOrderOperationsReadPort>{
+}>):MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOperations'>>{
   const storeId=requiredText(input.storeId,'MFP_ORDER_OPERATION_STORE_ID_INVALID');
   const readOperations=async()=>{
     const raw=await input.readOperations();
