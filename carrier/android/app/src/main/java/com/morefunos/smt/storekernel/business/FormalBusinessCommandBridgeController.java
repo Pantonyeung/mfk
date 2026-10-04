@@ -25,6 +25,7 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
     private final FormalBusinessCommandRouter router;
     private final Notifier notifier;
     private final StoreKernelTransactionCoordinator coordinator;
+    private final StoreKernelTransactionCoordinator ownedCoordinator;
     private final FormalCheckoutRoomSecurityProducer checkoutSecurity;
     private final FormalQuoteRoomProducer quoteProducer;
     private final LongSupplier clock;
@@ -74,7 +75,8 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
         return new FormalBusinessCommandBridgeController(
             new FormalBusinessCommandRouter(new CoordinatorGateway(coordinator), security, handlers),
             notifier,
-            ownedCoordinator == null ? coordinator : ownedCoordinator,
+            coordinator,
+            ownedCoordinator,
             security,
             new FormalQuoteRoomProducer(coordinator, clock, quoteTtlMs),
             clock
@@ -82,13 +84,14 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
     }
 
     public FormalBusinessCommandBridgeController(FormalBusinessCommandRouter router, Notifier notifier) {
-        this(router, notifier, null, null, null, System::currentTimeMillis);
+        this(router, notifier, null, null, null, null, System::currentTimeMillis);
     }
 
     private FormalBusinessCommandBridgeController(
         FormalBusinessCommandRouter router,
         Notifier notifier,
         StoreKernelTransactionCoordinator coordinator,
+        StoreKernelTransactionCoordinator ownedCoordinator,
         FormalCheckoutRoomSecurityProducer checkoutSecurity,
         FormalQuoteRoomProducer quoteProducer,
         LongSupplier clock
@@ -96,6 +99,7 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
         this.router = router;
         this.notifier = notifier;
         this.coordinator = coordinator;
+        this.ownedCoordinator = ownedCoordinator;
         this.checkoutSecurity = checkoutSecurity;
         this.quoteProducer = quoteProducer;
         this.clock = clock == null ? System::currentTimeMillis : clock;
@@ -389,7 +393,7 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
 
     @Override
     public void close() {
-        if (coordinator != null) coordinator.close();
+        if (ownedCoordinator != null) ownedCoordinator.close();
     }
 
     private static final class CoordinatorGateway implements FormalBusinessCommandRouter.Gateway {
