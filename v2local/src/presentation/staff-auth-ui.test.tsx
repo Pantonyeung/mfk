@@ -1,7 +1,9 @@
 import {describe,expect,it} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createMfkAdminConfigEnvelope} from '../../../contracts/admin-config-sync-v1.ts';
+import {projectStaffForRuntime} from '../../../contracts/staff-auth-v1.ts';
 import {applyAdminConfigEnvelope} from '../runtime/admin-config-sync.ts';
+import {loginStaff,logoutStaff} from '../runtime/staff-auth.ts';
 import {StaffAuthGate} from './StaffAuthGate.tsx';
 
 function installStorage(){
@@ -90,5 +92,24 @@ describe('Staff login presentation',()=>{
     expect(html).not.toContain('需要協助？');
     expect(html).not.toContain('關閉系統');
     expect(html).toContain('Admin Config R3');
+  });
+
+  it('allows any active authenticated operator into the existing V1 POS without a manager-only matrix',async()=>{
+    installStorage();
+    logoutStaff();
+    const staffAuth=await projectStaffForRuntime([{
+      id:'operator-1',name:'前線員工',role:'STAFF',pin:'2468',scope:'STORE',adminLogin:false,active:true,permissions:[],
+    }]);
+    applyAdminConfigEnvelope(createMfkAdminConfigEnvelope({
+      storeId:'MF01',revision:4,publishedAt:'2026-10-05T03:00:00.000Z',adminFingerprint:'fnv1a32:operator-ui',
+      snapshot:{catalog:{categories:[],products:[],combos:[],comboPools:[]},staffAuth},
+    }));
+    expect((await loginStaff('operator-1','2468')).ok).toBe(true);
+
+    const html=renderToStaticMarkup(<StaffAuthGate><button>V1 POS</button></StaffAuthGate>);
+    expect(html).toContain('V1 POS');
+    expect(html).not.toContain('員工登入');
+    expect(html).not.toContain('smt-gated-underlay');
+    logoutStaff();
   });
 });

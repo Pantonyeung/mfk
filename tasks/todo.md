@@ -173,15 +173,16 @@ Plan：`tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] 已驗證 operator reload可恢復，storage不含 PIN／proof／Cloud token。
-- [ ] 24 小時後清除；disabled staff在snapshot apply後立即清除。
-- [ ] Active MFP operator可使用V1 POS；唔新增Manager-only feature matrix。
+- [x] 已驗證 operator reload可恢復；storage只保存 `staffId`／`signedInAt`／`expiresAt`，不含 PIN／proof／verifier／permission／Cloud token。
+- [x] `23:59:59`仍有效，`24:00:00`即時清除；disabled staff在snapshot apply後立即清除；篡改role／permission會由目前staff snapshot覆蓋，延長expiry會fail closed。
+- [x] Active MFP operator可使用V1 POS；普通`STAFF`無manager permission亦可進入，無新增Manager-only feature matrix。
 
 **Verification:**
 
-- [ ] `npm --prefix v2local test -- src/runtime/staff-auth.test.ts src/presentation/staff-auth-ui.test.tsx`
-- [ ] `npm --prefix v2local run build`
-- [ ] Focused time-boundary test覆蓋23:59:59及24:00:00。
+- [x] `npm --prefix v2local test -- src/runtime/staff-auth.test.ts src/presentation/staff-auth-ui.test.tsx` — 2 files／8 tests PASS。
+- [x] `npm --prefix v2local run build` — PASS（既有browser externalization及chunk-size warning）。
+- [x] Focused time-boundary test覆蓋23:59:59及24:00:00；連同跨Business Day重新登入refund regression共3 files／15 tests PASS。
+- [x] Scope regression排除一個與本Task零diff嘅Windows CRLF source-string baseline RED後，90 files／408 tests PASS；完整suite為410 PASS／1 `PRE_EXISTING_GLOBAL_RED`（`smt-owner-print-recovery-a2.test.ts`只接受LF字串）。
 
 **Dependencies:** Task 1
 
