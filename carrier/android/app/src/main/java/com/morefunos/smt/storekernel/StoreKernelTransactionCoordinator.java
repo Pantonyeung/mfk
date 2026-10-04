@@ -77,6 +77,37 @@ public final class StoreKernelTransactionCoordinator implements AutoCloseable {
         return submit(() -> database.runInTransaction(() -> snapshotInTransaction(request)));
     }
 
+    /**
+     * Bounded read-only enumeration over the existing canonical aggregate table.
+     * This does not create or maintain a second identity index.
+     */
+    public CompletableFuture<List<AggregateSnapshotItem>> listAggregates(
+        String storeId,
+        String aggregateType,
+        int limit
+    ) {
+        final String acceptedStoreId = boundedIdentity(storeId, "STORE_KERNEL_LIST_STORE_ID_INVALID");
+        final String acceptedAggregateType = boundedIdentity(
+            aggregateType,
+            "STORE_KERNEL_LIST_AGGREGATE_TYPE_INVALID"
+        );
+        if (limit < 1 || limit > 200) throw failure("STORE_KERNEL_LIST_LIMIT_INVALID");
+        return submit(() -> database.runInTransaction(() -> {
+            final List<AggregateSnapshotItem> items = new ArrayList<>();
+            for (StoreKernelAggregateEntity entity : dao.readAggregatesByType(
+                acceptedStoreId,
+                acceptedAggregateType,
+                limit
+            )) {
+                items.add(new AggregateSnapshotItem(
+                    new StoreKernelContract.AggregateKey(entity.aggregateType, entity.aggregateId),
+                    entity
+                ));
+            }
+            return java.util.Collections.unmodifiableList(items);
+        }));
+    }
+
     public CompletableFuture<CommandReceiptReadResult> readCommandReceipt(StoreKernelContract.CommandReceiptReadRequest request) {
         return submit(() -> database.runInTransaction(() -> readCommandReceiptInTransaction(request)));
     }
@@ -153,6 +184,16 @@ public final class StoreKernelTransactionCoordinator implements AutoCloseable {
                 dao.journalCount()
             );
         });
+    }
+
+    private static String boundedIdentity(String value, String code) {
+        if (value == null || value.isEmpty() || !value.equals(value.trim()) || value.length() > 160) {
+            throw failure(code);
+        }
+        for (int index = 0; index < value.length(); index++) {
+            if (Character.isISOControl(value.charAt(index))) throw failure(code);
+        }
+        return value;
     }
 
     private AggregateSnapshotResult snapshotInTransaction(StoreKernelContract.AggregateSnapshotRequest request) {
