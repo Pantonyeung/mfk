@@ -125,6 +125,13 @@ export interface MfpEtaPolicyReadModel{
   readonly diningWarningMinutes:number;
 }
 
+export interface MfpCanonicalOrdersReadModel{
+  readonly schema:'mfp.canonical-orders.list.v1';
+  readonly storeId:string;
+  readonly readAt:string;
+  readonly orders:readonly MfpCanonicalOrder[];
+}
+
 export interface MfpOrderOperationsReadModel{
   readonly schema:'mfp.order-operations.read.v1';
   readonly storeId:string;
@@ -203,6 +210,20 @@ export function validateMfpCanonicalOrder(value:MfpCanonicalOrder):MfpCanonicalO
     if(value.dining.tableId!==undefined&&!MFP_DINING_TABLE_IDS.includes(value.dining.tableId as typeof MFP_DINING_TABLE_IDS[number]))throw new Error('MFP_ORDER_READBACK_INVALID');
     if(value.dining.waitingId!==undefined)requiredText(value.dining.waitingId,'MFP_ORDER_READBACK_INVALID');
     if(value.dining.seatedAt!==undefined)instant(value.dining.seatedAt,'MFP_ORDER_READBACK_INVALID');
+  }
+  return deepFreeze(value);
+}
+
+export function validateMfpCanonicalOrdersReadModel(value:MfpCanonicalOrdersReadModel):MfpCanonicalOrdersReadModel{
+  if(value.schema!=='mfp.canonical-orders.list.v1')throw new Error('MFP_ORDER_LIST_READBACK_INVALID');
+  requiredText(value.storeId,'MFP_ORDER_LIST_READBACK_INVALID');
+  instant(value.readAt,'MFP_ORDER_LIST_READBACK_INVALID');
+  if(!Array.isArray(value.orders))throw new Error('MFP_ORDER_LIST_READBACK_INVALID');
+  const ids=new Set<string>();
+  for(const order of value.orders){
+    validateMfpCanonicalOrder(order);
+    if(ids.has(order.orderId))throw new Error('MFP_ORDER_LIST_READBACK_INVALID');
+    ids.add(order.orderId);
   }
   return deepFreeze(value);
 }
@@ -328,6 +349,7 @@ export type MfpOrderOperationOutcome=
 type OrderOperationSecurity=Pick<MfpSecurityPort,'submitFrontlineFormalCommand'>;
 export interface MfpOrderOperationsReadPort{
   readOrder(orderId:string):Promise<MfpCanonicalOrder|null>;
+  readOrders?():Promise<MfpCanonicalOrdersReadModel>;
   readOperations?():Promise<MfpOrderOperationsReadModel>;
 }
 
@@ -336,7 +358,7 @@ export interface MfpOrderOperationsReadPort{
 export function createMfpOrderOperationsReadAdapter(input:Readonly<{
   storeId:string;
   readOperations:()=>Promise<unknown>;
-}>):Required<MfpOrderOperationsReadPort>{
+}>):MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOperations'>>{
   const storeId=requiredText(input.storeId,'MFP_ORDER_OPERATION_STORE_ID_INVALID');
   const readOperations=async()=>{
     const raw=await input.readOperations();
