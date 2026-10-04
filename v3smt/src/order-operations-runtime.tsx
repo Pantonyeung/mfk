@@ -7,6 +7,8 @@ import {
   openMfpSplitCheckout,
   validateMfpOrderOperationsReadModel,
   type MfpA5CheckoutEntry,
+  type MfpCanonicalOrder,
+  type MfpCanonicalOrderListReadPort,
   type MfpFormalOrderCheckoutPart,
   type MfpOrderOperation,
   type MfpOrderOperationsReadPort,
@@ -15,6 +17,8 @@ import {
   MfpOperationsNavigation,
   MfpMoreWorkspace,
   MfpOrderOperationsWorkspace,
+  MfpOrdersWorkspace,
+  MfpSplitCheckoutPanel,
   type MfpAppPage,
   type MfpOperationalPage,
 } from './order-operations-workspace.tsx';
@@ -28,17 +32,21 @@ import {MfpPrintHardwareRuntime,mfpPrintHardwareRuntimeBinding} from './print-ha
 import {MfpExternalRuntime,mfpExternalRuntimeBinding,type MfpExternalProviderBinding} from './external-runtime.tsx';
 import {MfpUnavailableState} from './operator-ui.tsx';
 import {MfpCheckCenter} from './check-center.tsx';
+import {createMfpCanonicalOrderNativeReadPort} from './order-operations-native-read.ts';
 
 type OperationsBinding=Readonly<{
+  orders:MfpCanonicalOrderListReadPort;
   authority:MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOperations'>>;
   splitCheckout:MfpA5CheckoutEntry;
   tenders:readonly MfpTenderConfig[];
 }>;
 
 const unavailable=()=>Promise.reject(new Error('MFP_ORDER_OPERATIONS_BINDING_UNAVAILABLE'));
+const nativeOrderRead=createMfpCanonicalOrderNativeReadPort({storeId:'MF01'});
 
 export const mfpOrderOperationsRuntimeBinding:OperationsBinding=Object.freeze({
-  authority:Object.freeze({readOrder:unavailable,readOperations:unavailable}),
+  orders:nativeOrderRead,
+  authority:Object.freeze({readOrder:nativeOrderRead.readOrder,readOperations:unavailable}),
   splitCheckout:Object.freeze({openFormalOrderPart(){throw new Error('MFP_A5_SPLIT_CHECKOUT_BINDING_UNAVAILABLE');}}),
   tenders:Object.freeze([]),
 });
@@ -67,11 +75,21 @@ function MfpOrderOperationsRuntime({surface,page,security,binding,pendingDiningI
   onCheckConnection:()=>void;
 }){
   const [operationStatus,setOperationStatus]=useState('');
+  const [splitOrder,setSplitOrder]=useState<MfpCanonicalOrder|null>(null);
   const sessions=useRef(new Map<string,ReturnType<typeof createMfpOrderOperationSession>>());
+  const ordersReadback=useQuery({
+    queryKey:['mfp','canonical-orders'],
+    queryFn:()=>binding.orders.readOperations(),
+    enabled:page==='ORDERS',
+    refetchInterval:false,
+    retry:false,
+  });
   const readback=useQuery({
     queryKey:['mfp','order-operations'],
     queryFn:async()=>validateMfpOrderOperationsReadModel(await binding.authority.readOperations()),
+    enabled:page!=='ORDERS',
     refetchInterval:false,
+    retry:false,
   });
 
   const submit=async(operation:MfpOrderOperation)=>{
@@ -81,7 +99,7 @@ function MfpOrderOperationsRuntime({surface,page,security,binding,pendingDiningI
       // ponytail: 128 identities bound one open UI session; move to a shared registry only if that ceiling is observed.
       if(sessions.current.size>=128)sessions.current.delete(sessions.current.keys().next().value!);
       session=createMfpOrderOperationSession({
-        storeId:readback.data?.storeId,
+        storeId:ordersReadback.data?.storeId??readback.data?.storeId,
         operation,
         operationId:`MFP-A6-${crypto.randomUUID()}`,
         security,
@@ -103,7 +121,8 @@ function MfpOrderOperationsRuntime({surface,page,security,binding,pendingDiningI
       }
       else if(outcome.state==='REJECTED')setOperationStatus(`REJECTED · ${outcome.result.rejectionCode}`);
       else setOperationStatus('UNKNOWN · 未能確認結果，重試會先做 readback');
-      await readback.refetch();
+      if(page==='ORDERS')await ordersReadback.refetch();
+      else await readback.refetch();
     }catch(error){setOperationStatus(`UNKNOWN · ${message(error)}`);}
   };
 
@@ -114,8 +133,16 @@ function MfpOrderOperationsRuntime({surface,page,security,binding,pendingDiningI
     }catch(error){setOperationStatus(`BLOCKED · ${message(error)}`);}
   };
 
-  if(readback.isPending)return <section className="mfp-operations-state" aria-busy="true"><b>正在讀取正式訂單…</b><span>正在等候門店資料，請稍候。</span></section>;
-  if(readback.error||!readback.data)return <MfpUnavailableState title={`${page==='DINING'?'堂食':page==='AVAILABILITY'?'售罄與產能':'訂單'}尚未接駁`} description="未能取得門店資料。請檢查連線，接駁後再重新讀取。" code={message(readback.error)} onRetry={()=>void readback.refetch()} onCheckConnection={onCheckConnection}/>;
+  if(page==='ORDERS'){
+    if(ordersReadback.isPending)return <section className="mfp-operations-state" aria-busy="true"><b>正在讀取正式訂單…</b><span>正在等候本機 Store Kernel 資料，請稍候。</span></section>;
+    if(ordersReadback.error||!ordersReadback.data)return <MfpUnavailableState title="訂單尚未接駁" description="未能取得本機正式訂單。Browser 沒有 native binding 時會保持不可用，不會顯示假資料。" code={message(ordersReadback.error)} onRetry={()=>void ordersReadback.refetch()} onCheckConnection={onCheckConnection}/>;
+    return <><section className="mfp-order-operations" data-order-operations-contract="CANONICAL_ORDER_READ_ONLY">
+      <MfpOrdersWorkspace surface={surface} orders={ordersReadback.data.orders} readAt={ordersReadback.data.readAt} tenders={binding.tenders} onOperation={operation=>void submit(operation)} onSplit={setSplitOrder} printSession={printSession}/>
+      {operationStatus?<output className="mfp-operation-status" aria-live="polite">{operationStatus}</output>:null}
+    </section>{splitOrder?<MfpSplitCheckoutPanel order={splitOrder} onSubmit={part=>void split(part)} onClose={()=>setSplitOrder(null)}/>:null}</>;
+  }
+  if(readback.isPending)return <section className="mfp-operations-state" aria-busy="true"><b>正在讀取正式營運資料…</b><span>正在等候門店資料，請稍候。</span></section>;
+  if(readback.error||!readback.data)return <MfpUnavailableState title={`${page==='DINING'?'堂食':page==='AVAILABILITY'?'售罄與產能':'營運資料'}尚未接駁`} description="未能取得門店資料。未接駁的 Dining / Availability / Capacity 不會由訂單資料推算或偽造。" code={message(readback.error)} onRetry={()=>void readback.refetch()} onCheckConnection={onCheckConnection}/>;
   return <MfpOrderOperationsWorkspace surface={surface} page={page} model={readback.data} tenders={binding.tenders} operationStatus={operationStatus} pendingDiningIntent={pendingDiningIntent} onOperation={operation=>void submit(operation)} onSplitCheckout={part=>void split(part)} onTool={tool=>{if(tool==='Print Devices')onOpenPrintHardware();else setOperationStatus(tool==='Day Close'||tool==='Reports'?'BLOCKED · 需要現有 A5 Money / Reporting runtime binding':'BLOCKED · 此工具會由後續 Stage 接駁');}} onReturnToOrdering={onReturnToOrdering} printSession={printSession}/>;
 }
 
