@@ -140,6 +140,110 @@ public final class FormalCanonicalOrderReadProducer {
         });
     }
 
+    /**
+     * Enumerates canonical ORDER aggregates from the same Store Kernel table.
+     * Ordering is owned by the DAO: updated_at DESC, aggregate_id ASC.
+     */
+    public CompletableFuture<List<CanonicalOrder>> readOrders(int limit) {
+        if (limit < 1 || limit > 200) throw invalid("MFP_ORDER_LIST_LIMIT_INVALID");
+        return coordinator.listAggregates(storeId, AGGREGATE_TYPE, limit).thenApply(items -> {
+            final List<CanonicalOrder> orders = new ArrayList<>();
+            for (StoreKernelTransactionCoordinator.AggregateSnapshotItem item : items) {
+                if (!item.found || !AGGREGATE_TYPE.equals(item.aggregateType)) {
+                    throw invalid("MFP_ORDER_READBACK_INVALID");
+                }
+                orders.add(parse(storeId, item.aggregateId, item.revision, item.stateJson));
+            }
+            return Collections.unmodifiableList(orders);
+        });
+    }
+
+    public static JSONObject toJson(CanonicalOrder order) throws JSONException {
+        final JSONObject value = new JSONObject()
+            .put("orderId", order.orderId())
+            .put("displayNumber", order.displayNumber())
+            .put("source", order.source())
+            .put("createdAt", order.createdAt())
+            .put("revision", order.revision())
+            .put("fulfillmentState", order.fulfillmentState())
+            .put("effectiveTenderId", order.effectiveTenderId())
+            .put("recognizedAmountMinor", order.recognizedAmountMinor())
+            .put("outstandingAmountMinor", order.outstandingAmountMinor())
+            .put("serviceMode", order.serviceMode());
+
+        putOptional(value, "externalOrderNumber", order.externalOrderNumber());
+        putOptional(value, "customerDisplayName", order.customerDisplayName());
+        putOptional(value, "pickupCode", order.pickupCode());
+        putOptional(value, "lifecycleState", order.lifecycleState());
+        putOptional(value, "refundableAmountMinor", order.refundableAmountMinor());
+        putOptional(value, "modificationState", order.modificationState());
+        putOptional(value, "productionDispatched", order.productionDispatched());
+        putOptional(value, "cancelNoticeIntent", order.cancelNoticeIntent());
+        putOptional(value, "humanCommunicationRequired", order.humanCommunicationRequired());
+        putOptional(value, "correctionPrintIntent", order.correctionPrintIntent());
+
+        if (order.tenderAudit() != null) {
+            final JSONArray tenderAudit = new JSONArray();
+            for (String tender : order.tenderAudit()) tenderAudit.put(tender);
+            value.put("tenderAudit", tenderAudit);
+        }
+
+        final JSONArray items = new JSONArray();
+        for (Item item : order.items()) {
+            final JSONObject row = new JSONObject()
+                .put("lineId", item.lineId())
+                .put("name", item.name())
+                .put("quantity", item.quantity())
+                .put("unitMinor", item.unitMinor());
+            putOptional(row, "productId", item.productId());
+            putOptional(row, "settledQuantity", item.settledQuantity());
+            putOptional(row, "combo", item.combo());
+            putOptional(row, "note", item.note());
+            if (item.options() != null) {
+                final JSONArray options = new JSONArray();
+                for (String option : item.options()) options.put(option);
+                row.put("options", options);
+            }
+            items.put(row);
+        }
+        value.put("items", items);
+
+        final JSONArray adjustments = new JSONArray();
+        for (Adjustment adjustment : order.adjustments()) {
+            final JSONObject row = new JSONObject()
+                .put("adjustmentId", adjustment.adjustmentId())
+                .put("type", adjustment.type())
+                .put("status", adjustment.status())
+                .put("occurredAt", adjustment.occurredAt());
+            putOptional(row, "amountMinor", adjustment.amountMinor());
+            putOptional(row, "tenderId", adjustment.tenderId());
+            putOptional(row, "originalReportId", adjustment.originalReportId());
+            putOptional(row, "cashMovementRef", adjustment.cashMovementRef());
+            adjustments.put(row);
+        }
+        value.put("adjustments", adjustments);
+
+        if (order.dining() != null) {
+            final JSONObject dining = new JSONObject().put("partySize", order.dining().partySize());
+            putOptional(dining, "waitingId", order.dining().waitingId());
+            putOptional(dining, "tableId", order.dining().tableId());
+            putOptional(dining, "seatedAt", order.dining().seatedAt());
+            value.put("dining", dining);
+        }
+        if (order.eta() != null) {
+            final Revision revision = order.eta().policyRevision();
+            value.put("eta", new JSONObject()
+                .put("policyRevision", revision.text() == null ? revision.number() : revision.text())
+                .put("minutes", order.eta().minutes())
+                .put("readyAt", order.eta().readyAt()));
+        }
+        return value;
+    }
+
+    private static void putOptional(JSONObject target, String field, Object value) throws JSONException {
+        if (value != null) target.put(field, value);
+    }
+
     static CanonicalOrder parse(
         String expectedStoreId,
         String expectedOrderId,
