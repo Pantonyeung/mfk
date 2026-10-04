@@ -201,15 +201,17 @@ Plan：`tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Mobile可login／continue／readback／logout，並得到safe Session View。
-- [ ] Gateway不保存帳戶、PIN、password或第二份Session authority。
-- [ ] expired／revoked／unknown及未授權裝置在任何正式 Store Kernel submit前fail closed。
+- [x] Mobile可login／continue／readback／logout，並得到safe Session View。
+- [x] Gateway不保存帳戶、PIN、password或第二份Session authority。
+- [x] expired／revoked／unknown及未授權裝置在任何正式 Store Kernel submit前fail closed。
 
 **Verification:**
 
-- [ ] `npm --prefix v2local test -- src/runtime/mfp-mobile-session.test.ts`
-- [ ] `npm --prefix v2local run build`
-- [ ] Worker/config source guard證明 acceptance token != staff session。
+- [x] `npm --prefix v2local test -- src/runtime/mfp-mobile-session.test.ts`
+- [x] `npm --prefix v2local run build`
+- [x] Worker/config source guard證明 acceptance token != staff session。
+
+Source closure：MFP Mobile身份 gateway已接同一`AdminSyncStore` Web Session authority，public config projection亦移除完整`staffAuth`／PIN verifier。現有repo未有安全 off-LAN Store Kernel binding，因此正式 Mobile submit會在任何 browser-local order mutation前以`REMOTE_OFF_LAN_COMMAND_PATH_NOT_IMPLEMENTED` fail closed；本Task沒有建立第二個 Cloud Order authority。
 
 **Dependencies:** Tasks 2–3
 
@@ -224,11 +226,11 @@ Plan：`tasks/plan.md`
 
 ## Checkpoint B: Surface integration
 
-- [ ] Tasks 4–8 focused tests GREEN。
-- [ ] `v2admin`及`v2local` build GREEN。
-- [ ] Owner mutation route matrix全數403。
-- [ ] Pad及Mobile共享身份語意但沒有第二 authority。
-- [ ] Customer Guest ordering相關現有測試仍 GREEN。
+- [x] Tasks 4–8 focused tests GREEN。
+- [x] `v2admin`及`v2local` build GREEN。
+- [x] Owner mutation route matrix全數403。
+- [x] Pad及Mobile共享身份語意但沒有第二 authority。
+- [x] Customer Guest ordering相關現有測試仍 GREEN。
 - [ ] Review with Owner before browser acceptance／任何部署。
 
 ## Task 9: 跨 surface credential guard及 acceptance pack

@@ -1,38 +1,42 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_TASK7_MFP_PAD_LOCAL_SESSION",
-  "base_sha": "318fe41357c9ee7440918277636932c80a7cf54f",
+  "capability": "MFK_IDENTITY_SESSION_TASK8_MFP_MOBILE_PUBLIC_AUTH_GATEWAY",
+  "base_sha": "3d115b0a1b5c027b310723504e46812f0063c534",
   "root_control": "#22",
   "product_control": "OWNER_APPROVED_IDENTITY_SESSION_PLAN_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "v2local/src/runtime/staff-auth.ts",
-    "v2local/src/runtime/staff-auth.test.ts",
-    "v2local/src/presentation/staff-auth-ui.test.tsx",
-    "v2local/src/presentation/smt-same-day-item-refund-b2a.test.ts",
+    "v2admin/worker.ts",
+    "v2admin/src/mfp-mobile-session-worker.test.ts",
+    "v2local/web-acceptance-worker.ts",
+    "v2local/wrangler.web-acceptance.jsonc",
+    "v2local/src/runtime/mfp-mobile-session.ts",
+    "v2local/src/runtime/mfp-mobile-session.test.ts",
+    "v2local/src/presentation/StaffAuthGate.tsx",
+    "v2local/src/presentation/CashOpeningGate.tsx",
+    "v2local/src/presentation/mfp-mobile-auth-ui.test.tsx",
+    "v2local/src/App.tsx",
     "tasks/todo.md"
   ],
-  "authority_impact": "MFP_PAD_LOCAL_OPERATOR_SESSION_IS_BOUNDED_TO_24_HOURS_AND_REVALIDATED_AGAINST_THE_CURRENT_STAFF_SNAPSHOT",
-  "persistence_impact": "LEGACY_LOCAL_STAFF_SESSIONS_WITHOUT_A_VALID_EXPIRY_ARE_DROPPED; ONLY_NON_SECRET_LOCAL_OPERATOR_IDENTITY_AND_TIME_BOUNDS_ARE_PERSISTED",
-  "provider_impact": "NONE",
-  "transaction_impact": "NONE",
-  "production_routing_impact": "NONE; SOURCE_ONLY; NOT_DEPLOYED",
+  "authority_impact": "MFP_MOBILE_REUSES_THE_CANONICAL_ADMIN_SYNC_STORE_WEB_SESSION_AUTHORITY_THROUGH_A_PUBLIC_SERVICE_BINDING;_ACCEPTANCE_TOKEN_IS_NOT_STAFF_IDENTITY",
+  "persistence_impact": "NO_NEW_DATABASE;_CANONICAL_SESSION_AND_REMEMBERED_DEVICE_RECORDS_REMAIN_HASH_KEYED_IN_THE_EXISTING_ADMIN_SYNC_STORE_DURABLE_OBJECT;_BROWSER_PERSISTS_ONLY_A_NON_SECRET_DEVICE_ID",
+  "provider_impact": "NONE;_KEETA_LONG_LIVED_CONNECTION_TOKEN_AUTO_REFRESH_OAUTH_PAYLOAD_WEBHOOK_AND_PROVIDER_MUTATION_ARE_UNCHANGED",
+  "transaction_impact": "PUBLIC_MFP_LOCAL_BROWSER_ORDER_MUTATION_IS_BLOCKED_BEFORE_FORMAL_SUBMIT;_NO_SECOND_CLOUD_ORDER_ENGINE_OR_STORE_KERNEL_IS_CREATED",
+  "production_routing_impact": "NONE;_SOURCE_ONLY;_NOT_DEPLOYED",
   "expected_behavior_change": [
-    "Successful MFP Pad PIN verification creates a local operator session with signedInAt and an exact 24-hour expiresAt.",
-    "Reload restores only an unexpired session for an active staff member in the current canonical staff snapshot.",
-    "At 24 hours, malformed time bounds, missing staff or disabled staff clear the local session and fail closed.",
-    "Persisted session data contains no PIN, verifier, proof, Cloud token or replayable credential.",
-    "Any active authenticated MFP operator keeps access to the existing V1 POS without a new manager-only feature matrix."
+    "MFP Mobile can login, inspect a safe MFP_OPERATOR Session View, continue on a remembered device, and logout through the public Worker gateway.",
+    "The public Worker forwards MFP identity requests to the existing canonical AdminSyncStore authority through an ADMIN_API service binding without retaining account, PIN, password, proof, or Session state.",
+    "Canonical command authorization derives actorId, deviceId, and staffSessionRef on the server and rejects unknown, expired, revoked, wrong-role, or malformed sessions.",
+    "The deployment acceptance token continues to protect preview access only and is never accepted or forwarded as staff identity.",
+    "Until a safe off-LAN Store Kernel binding exists, public MFP formal submit attempts fail closed with REMOTE_OFF_LAN_COMMAND_PATH_NOT_IMPLEMENTED before browser-local order mutation."
   ],
   "non_goals": [
-    "No deploy, OTA, merge or production routing change.",
-    "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Admin, Owner, Customer or Keeta runtime change.",
-    "No Builder or OTA protocol change.",
-    "No Cloud credential, second Auth Engine, customer registration, password recovery, OTP, SSO or multi-store identity platform.",
-    "No change to Keeta browser client, OAuth, long-lived connection, provider token auto-refresh, provider mutation or webhook semantics.",
-    "No manager-only role matrix or new POS feature permission system.",
-    "No changes outside the Task 7 MFP Pad local session boundary, focused tests, manifest and task status."
+    "No deploy, merge, production routing, OTA, Builder or physical acceptance change.",
+    "No second Auth Engine, Order Authority, Pricing Authority, Payment Authority, Print Authority, database or multi-store identity platform.",
+    "No implementation or invention of an off-LAN Store Kernel transport in this task.",
+    "No Customer member login, SSO, OTP, password recovery or fine-grained POS RBAC.",
+    "No change to Keeta browser client, long-lived connection, provider credential, token auto-refresh, OAuth, payload, webhook or provider mutation semantics."
   ],
-  "rollback_sha": "318fe41357c9ee7440918277636932c80a7cf54f",
-  "severity": "SOFT_BLOCK"
+  "rollback_sha": "3d115b0a1b5c027b310723504e46812f0063c534",
+  "severity": "HARD_BLOCK"
 }

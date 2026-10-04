@@ -15,6 +15,12 @@
   "secrets": {
     "required": ["WEB_ACCEPTANCE_TOKEN"]
   },
+  "services": [
+    {
+      "binding": "ADMIN_API",
+      "service": "mfk-admin"
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

@@ -1,6 +1,7 @@
 // Build refresh: Admin-shared dining labels + hardened source lanes.
 interface Env{
   ASSETS:{fetch(request:Request):Promise<Response>};
+  ADMIN_API:{fetch(request:Request):Promise<Response>};
   WEB_ACCEPTANCE_TOKEN:string;
   MFK_SOURCE_SHA:string;
   MFK_BUILD_ID:string;
@@ -10,6 +11,8 @@ interface Env{
 const COOKIE='mfk_smt_web_acceptance';
 const SESSION_COOKIE='mfk_smt_web_acceptance_session';
 const MAX_AGE=72*60*60;
+const MFP_SESSION_COOKIE='__Host-mfk_session';
+const MFP_REMEMBER_COOKIE='__Host-mfk_remember';
 
 function cookieValue(request:Request,name:string){
   const raw=request.headers.get('cookie')||'';
@@ -39,6 +42,104 @@ function gateResponse(){
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SMT Web Acceptance</title><body style="font-family:system-ui;padding:32px"><h1>SMT Web 驗收模式</h1><p>需要使用臨時驗收連結先可以進入。</p></body>',
     {status:401,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}},
   );
+}
+
+function json(value:unknown,status=200){
+  return new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
+}
+
+function fnv1a(value:string){
+  let hash=0x811c9dc5;
+  for(let index=0;index<value.length;index++){
+    hash^=value.charCodeAt(index);
+    hash=Math.imul(hash,0x01000193)>>>0;
+  }
+  return hash.toString(16).padStart(8,'0');
+}
+
+function redactPublicMfpConfig(input:unknown){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw new Error('PUBLIC_MFP_CONFIG_INVALID');
+  const row=input as Record<string,unknown>;
+  if(!row.snapshot||typeof row.snapshot!=='object'||Array.isArray(row.snapshot))throw new Error('PUBLIC_MFP_CONFIG_INVALID');
+  const {staffAuth:_staffAuth,...snapshot}=row.snapshot as Record<string,unknown>;
+  if(!snapshot.catalog)throw new Error('PUBLIC_MFP_CONFIG_CATALOG_REQUIRED');
+  const base={
+    schema:row.schema,
+    storeId:row.storeId,
+    revision:row.revision,
+    publishedAt:row.publishedAt,
+    adminFingerprint:row.adminFingerprint,
+    snapshot,
+  };
+  return Object.freeze({...base,fingerprint:'fnv1a32:'+fnv1a(JSON.stringify(base))});
+}
+
+function mfpIdentityCookieHeader(request:Request){
+  const pairs=[MFP_SESSION_COOKIE,MFP_REMEMBER_COOKIE]
+    .map(name=>[name,cookieValue(request,name)] as const)
+    .filter(([,value])=>Boolean(value))
+    .map(([name,value])=>name+'='+encodeURIComponent(value));
+  return pairs.join('; ');
+}
+
+function mfpMutationAllowed(request:Request,url:URL){
+  const origin=String(request.headers.get('origin')||'');
+  const site=String(request.headers.get('sec-fetch-site')||'');
+  return origin===url.origin&&(!site||site==='same-origin')&&request.headers.get('x-mfk-csrf')==='MFK_IDENTITY_V1';
+}
+
+function mfpCanonicalHeaders(request:Request,url:URL,includeJson=false){
+  const headers=new Headers({accept:'application/json',origin:url.origin,'sec-fetch-site':'same-origin'});
+  const cookie=mfpIdentityCookieHeader(request);
+  if(cookie)headers.set('cookie',cookie);
+  if(request.headers.get('x-mfk-csrf')==='MFK_IDENTITY_V1')headers.set('x-mfk-csrf','MFK_IDENTITY_V1');
+  if(includeJson)headers.set('content-type','application/json');
+  return headers;
+}
+
+async function proxyMfpIdentity(request:Request,url:URL,env:Env){
+  const suffix=url.pathname.slice('/__mfk/mfp-auth'.length)||'/';
+  const read=suffix==='/auth/session'||suffix==='/auth/remembered-device';
+  const allowed=
+    request.method==='GET'&&read||
+    request.method==='POST'&&['/auth/challenge','/auth/verify','/auth/session','/auth/remembered-device'].includes(suffix)||
+    request.method==='DELETE'&&suffix==='/auth/remembered-device';
+  if(!allowed)return json({code:'MFP_IDENTITY_ROUTE_BLOCKED'},403);
+  if(request.method!=='GET'&&!mfpMutationAllowed(request,url))return json({code:'AUTH_FORBIDDEN'},403);
+  const target=new URL('https://admin.morefunos.com/api/identity/mfp'+suffix);
+  target.searchParams.set('storeId','MF01');
+  let body:BodyInit|undefined;
+  if(request.method!=='GET'){
+    const source=await request.text();
+    if(source.length>16_384)return json({code:'AUTH_INPUT_TOO_LARGE'},413);
+    body=source;
+  }
+  const response=await env.ADMIN_API.fetch(new Request(target.toString(),{
+    method:request.method,
+    headers:mfpCanonicalHeaders(request,url,request.method!=='GET'),
+    body,
+    redirect:'manual',
+  }));
+  const headers=new Headers(response.headers);
+  headers.set('cache-control','no-store');
+  headers.set('content-type','application/json; charset=utf-8');
+  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+}
+
+async function proxyMfpFormalCommand(request:Request,url:URL,env:Env){
+  if(request.method!=='POST')return json({code:'MFP_FORMAL_COMMAND_METHOD_NOT_ALLOWED'},405);
+  if(!mfpMutationAllowed(request,url))return json({code:'AUTH_FORBIDDEN'},403);
+  const target='https://admin.morefunos.com/api/identity/mfp/authorize-command?storeId=MF01';
+  const authority=await env.ADMIN_API.fetch(new Request(target,{
+    method:'POST',headers:mfpCanonicalHeaders(request,url,true),body:'{}',redirect:'manual',
+  }));
+  if(!authority.ok){
+    const body=await authority.json().catch(()=>({code:'MFP_SESSION_UNKNOWN'}));
+    return json(body,authority.status);
+  }
+  // Formal off-LAN routing must terminate in the existing Store Kernel. No such
+  // binding exists yet, so a valid staff Session still fails closed here.
+  return json({code:'REMOTE_OFF_LAN_COMMAND_PATH_NOT_IMPLEMENTED'},501);
 }
 
 async function smmAcceptanceProbe(env:Env){
@@ -150,7 +251,18 @@ async function proxyAdmin(request:Request,url:URL){
     body:request.method==='GET'||request.method==='HEAD'?undefined:request.body,
     redirect:'manual',
   });
-  return fetch(upstream);
+  const response=await fetch(upstream);
+  if(suffix==='/api/admin-sync/active'&&response.ok){
+    try{
+      const projected=redactPublicMfpConfig(await response.json());
+      const headers=new Headers(response.headers);
+      headers.set('content-type','application/json; charset=utf-8');
+      headers.set('cache-control','no-store');
+      headers.set('x-mfk-config-projection','PUBLIC_MFP_REDACTED');
+      return new Response(JSON.stringify(projected),{status:response.status,statusText:response.statusText,headers});
+    }catch{return json({code:'PUBLIC_MFP_CONFIG_REDACTION_FAILED'},502);}
+  }
+  return response;
 }
 
 export default{
@@ -204,6 +316,14 @@ export default{
     if(url.pathname==='/__mfk/smm-acceptance/diagnostics'){
       const probe=await smmAcceptanceProbe(env);
       return new Response(JSON.stringify({ok:probe.ok,mode:'WEB_ACCEPTANCE_ONLY',...probe}),{headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
+    }
+
+    if(url.pathname.startsWith('/__mfk/mfp-auth/')){
+      return proxyMfpIdentity(request,url,env);
+    }
+
+    if(url.pathname==='/__mfk/mfp-command'){
+      return proxyMfpFormalCommand(request,url,env);
     }
 
     if(url.pathname.startsWith('/__mfk/smm-fulfillment/')){
