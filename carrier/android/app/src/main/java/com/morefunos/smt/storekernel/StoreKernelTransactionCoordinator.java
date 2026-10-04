@@ -77,6 +77,27 @@ public final class StoreKernelTransactionCoordinator implements AutoCloseable {
         return submit(() -> database.runInTransaction(() -> snapshotInTransaction(request)));
     }
 
+    public CompletableFuture<AggregateListResult> listAggregatesByType(
+        String storeId,
+        String aggregateType,
+        int limit
+    ) {
+        if (storeId == null || storeId.trim().isEmpty() || !storeId.equals(storeId.trim())
+            || aggregateType == null || aggregateType.trim().isEmpty() || !aggregateType.equals(aggregateType.trim())) {
+            throw new IllegalArgumentException("STORE_KERNEL_AGGREGATE_LIST_IDENTITY_INVALID");
+        }
+        if (limit < 1 || limit > 512) {
+            throw new IllegalArgumentException("STORE_KERNEL_AGGREGATE_LIST_LIMIT_INVALID");
+        }
+        return submit(() -> database.runInTransaction(() -> {
+            final List<AggregateListItem> items = new ArrayList<>();
+            for (StoreKernelAggregateEntity entity : dao.readAggregatesByType(storeId, aggregateType, limit)) {
+                items.add(new AggregateListItem(entity));
+            }
+            return new AggregateListResult(storeId, aggregateType, items);
+        }));
+    }
+
     public CompletableFuture<CommandReceiptReadResult> readCommandReceipt(StoreKernelContract.CommandReceiptReadRequest request) {
         return submit(() -> database.runInTransaction(() -> readCommandReceiptInTransaction(request)));
     }
@@ -704,6 +725,36 @@ public final class StoreKernelTransactionCoordinator implements AutoCloseable {
             for (AggregateSnapshotItem item : items) rows.put(item.toJson());
             value.put("items", rows);
             return value;
+        }
+    }
+
+    public static final class AggregateListItem {
+        public final String aggregateType;
+        public final String aggregateId;
+        public final long revision;
+        public final String stateJson;
+        public final String stateHash;
+        public final String updatedAt;
+
+        AggregateListItem(StoreKernelAggregateEntity entity) {
+            this.aggregateType = entity.aggregateType;
+            this.aggregateId = entity.aggregateId;
+            this.revision = entity.revision;
+            this.stateJson = entity.stateJson;
+            this.stateHash = entity.stateHash;
+            this.updatedAt = entity.updatedAt;
+        }
+    }
+
+    public static final class AggregateListResult {
+        public final String storeId;
+        public final String aggregateType;
+        public final List<AggregateListItem> items;
+
+        AggregateListResult(String storeId, String aggregateType, List<AggregateListItem> items) {
+            this.storeId = storeId;
+            this.aggregateType = aggregateType;
+            this.items = java.util.Collections.unmodifiableList(new ArrayList<>(items));
         }
     }
 
