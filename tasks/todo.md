@@ -60,15 +60,15 @@ Plan：`tasks/plan.md`
 
 **Acceptance criteria:**
 
-- [ ] Remember cookie具安全 flags、90 日 hard max、server只存 hash。
-- [ ] 每次 Continue 成功都輪替 credential；舊值重播為 401。
-- [ ] Forget device、actor停用、credential改動及角色改動撤銷 remembered record。
+- [x] Remember cookie具安全 flags、90 日 hard max、server只存 hash。
+- [x] 每次 Continue 成功都輪替 credential；舊值重播為 401。
+- [x] Forget device、actor停用、credential改動及角色改動撤銷 remembered record。
 
 **Verification:**
 
-- [ ] `npm --prefix v2admin test -- src/identity-session-worker.test.ts`
-- [ ] `npm --prefix v2admin run build`
-- [ ] Focused test證明 remembered credential不能直接通過 protected mutation。
+- [x] `npm --prefix v2admin test -- src/identity-session-worker.test.ts` — 14/14 PASS
+- [x] `npm --prefix v2admin run build` — PASS（既有 chunk-size warning）
+- [x] Focused test證明 remembered credential不能直接通過 protected mutation。
 
 **Dependencies:** Task 2
 
@@ -81,10 +81,10 @@ Plan：`tasks/plan.md`
 
 ## Checkpoint A: Contract and authority
 
-- [ ] Tasks 1–3 focused tests GREEN。
-- [ ] Admin build GREEN。
-- [ ] Cookie、expiry、rotation、logout、revoke行為已鎖。
-- [ ] Review exact diff；未開始 Client migration，未部署。
+- [x] Tasks 1–3 focused tests GREEN（3 files／36 tests）。
+- [x] Admin build GREEN（既有 chunk-size warning）。
+- [x] Cookie、expiry、rotation、logout、revoke行為已鎖。
+- [x] Review exact diff；未開始 Client migration，未部署。
 
 ## Task 4: Admin 接入 Login、Continue、Readback、Logout
 

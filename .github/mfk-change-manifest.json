@@ -1,26 +1,25 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_TASK2_WEB_SESSION",
-  "base_sha": "418e9e566f720258fb73a347263c38cd587111ce",
+  "capability": "MFK_IDENTITY_SESSION_TASK3_REMEMBERED_DEVICE",
+  "base_sha": "cf11cf8bef404643fd3e890fdd2cc7456b672319",
   "root_control": "#22",
   "product_control": "OWNER_APPROVED_IDENTITY_SESSION_PLAN_2026_10_04",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
     "v2admin/worker.ts",
     "v2admin/src/identity-session-worker.test.ts",
-    "v2admin/src/hosting-h1.test.ts",
     "tasks/todo.md"
   ],
-  "authority_impact": "ADDITIVE_CANONICAL_ADMIN_WEB_SESSION_V2; LEGACY_ADMIN_BROWSER_SESSION_REMAINS_UNCHANGED_UNTIL_CLIENT_MIGRATION",
-  "persistence_impact": "ADDS_HASHED_24_HOUR_SERVER_SESSION_AND_SHARED_RATE_LIMIT_RECORDS_IN_EXISTING_ADMIN_SYNC_DURABLE_OBJECT",
+  "authority_impact": "ADDITIVE_REMEMBERED_DEVICE_EXCHANGE_FOR_CANONICAL_ADMIN_WEB_SESSION; REMEMBERED_CREDENTIAL_CANNOT_AUTHORIZE_MUTATIONS",
+  "persistence_impact": "ADDS_HASHED_90_DAY_REMEMBERED_DEVICE_RECORDS_WITH_ROTATION_AND_REVOCATION_IN_EXISTING_ADMIN_SYNC_DURABLE_OBJECT",
   "provider_impact": "NONE",
   "transaction_impact": "NONE",
-  "production_routing_impact": "ADDS_API_IDENTITY_ADMIN_AUTH_ROUTES_ONLY; NO_EXISTING_ROUTE_REPLACEMENT",
+  "production_routing_impact": "EXTENDS_EXISTING_ADDITIVE_API_IDENTITY_ADMIN_AUTH_ROUTES_ONLY; NO_EXISTING_ROUTE_REPLACEMENT",
   "expected_behavior_change": [
-    "Admin V2 login issues a 24-hour __Host-mfk_session HttpOnly cookie.",
-    "Canonical session records are keyed only by token hash and readback returns a safe Session View.",
-    "Logout revokes the server record and expires the cookie.",
-    "Origin checks, shared Durable Object rate limiting and generic auth errors fail closed."
+    "Remember-me login issues a separate 90-day __Host-mfk_remember HttpOnly cookie.",
+    "Continue requires an explicit mutation and rotates both session and remembered credentials.",
+    "Old remembered credentials, changed actor authority and forgotten devices fail closed.",
+    "Remembered credentials cannot authorize the canonical protected mutation seam."
   ],
   "non_goals": [
     "No Admin browser client migration or legacy session removal.",
@@ -28,9 +27,9 @@
     "No Store Kernel, Pricing, Order, Payment, Fulfillment, Print, Customer or Keeta runtime change.",
     "No Builder or OTA protocol change.",
     "No customer registration, password recovery, OTP, SSO or multi-store identity platform.",
-    "No remembered-device credential; that remains Task 3.",
-    "No changes outside Task 2 Worker, focused tests, manifest and task status."
+    "No remembered-device or Continue UI; those remain Task 4.",
+    "No changes outside Task 3 Worker, focused test, manifest and task status."
   ],
-  "rollback_sha": "418e9e566f720258fb73a347263c38cd587111ce",
+  "rollback_sha": "cf11cf8bef404643fd3e890fdd2cc7456b672319",
   "severity": "SOFT_BLOCK"
 }

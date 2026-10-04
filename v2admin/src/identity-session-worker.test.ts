@@ -4,7 +4,11 @@ import {
   AdminSyncStore,
   MFK_WEB_SESSION_COOKIE,
   MFK_WEB_SESSION_MAX_AGE_SECONDS,
+  MFK_REMEMBER_COOKIE,
+  MFK_REMEMBER_MAX_AGE_SECONDS,
   identityMutationAllowed,
+  rememberedDeviceClearCookie,
+  rememberedDeviceSetCookie,
   identitySessionClearCookie,
   identitySessionSetCookie,
 } from '../worker.ts';
@@ -39,6 +43,22 @@ describe('MFK identity Web Session transport',()=>{
     expect(identityMutationAllowed(new Request('https://internal/identity/admin/auth/verify',{
       method:'POST',headers:{origin:'https://evil.example','sec-fetch-site':'cross-site'},
     }))).toBe(false);
+  });
+});
+
+describe('MFK remembered-device transport',()=>{
+  it('uses a separate host-only 90-day HttpOnly cookie',()=>{
+    expect(MFK_REMEMBER_COOKIE).toBe('__Host-mfk_remember');
+    expect(MFK_REMEMBER_MAX_AGE_SECONDS).toBe(90*24*60*60);
+    const cookie=rememberedDeviceSetCookie('remember-token');
+    expect(cookie).toContain('__Host-mfk_remember=remember-token');
+    expect(cookie).toContain('Path=/');
+    expect(cookie).toContain('Max-Age=7776000');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).toContain('SameSite=Lax');
+    expect(cookie).not.toContain('Domain=');
+    expect(rememberedDeviceClearCookie()).toContain('Max-Age=0');
   });
 });
 
@@ -77,7 +97,7 @@ const authHeaders={
   'content-type':'application/json',
 };
 
-async function login(harness:Awaited<ReturnType<typeof runtime>>,loginId='owner'){
+async function login(harness:Awaited<ReturnType<typeof runtime>>,loginId='owner',rememberDevice=false){
   const challengeResponse=await harness.store.fetch(new Request('https://internal/identity/admin/auth/challenge',{
     method:'POST',headers:authHeaders,body:JSON.stringify({loginId}),
   }));
@@ -85,9 +105,17 @@ async function login(harness:Awaited<ReturnType<typeof runtime>>,loginId='owner'
   const message='MFK_IDENTITY_ADMIN_LOGIN_V1\n'+challenge.challengeId+'\n'+loginId+'\n'+challenge.nonce;
   const proofHex=await proof(harness.verifier.hashHex,message);
   const response=await harness.store.fetch(new Request('https://internal/identity/admin/auth/verify',{
-    method:'POST',headers:authHeaders,body:JSON.stringify({loginId,challengeId:challenge.challengeId,proofHex,deviceId:'admin-browser-1'}),
+    method:'POST',headers:authHeaders,body:JSON.stringify({loginId,challengeId:challenge.challengeId,proofHex,deviceId:'admin-browser-1',rememberDevice}),
   }));
   return{challengeResponse,response,body:await response.json() as any,cookie:String(response.headers.get('set-cookie')||'').split(';')[0]};
+}
+
+function responseCookie(response:Response,name:string){
+  const values=typeof (response.headers as any).getSetCookie==='function'
+    ?(response.headers as any).getSetCookie() as string[]
+    :[String(response.headers.get('set-cookie')||'')];
+  const match=values.flatMap(value=>value.split(/,\s*(?=__Host-)/)).find(value=>value.startsWith(name+'='));
+  return String(match||'').split(';')[0];
 }
 
 describe('MFK canonical Admin identity session',()=>{
@@ -159,5 +187,83 @@ describe('MFK canonical Admin identity session',()=>{
       method:'POST',headers:{origin:'https://admin.morefunos.com','sec-fetch-site':'same-origin','content-type':'application/json'},body:JSON.stringify({loginId:'owner'}),
     }));
     expect(response.status).toBe(403);
+  });
+
+  it('offers explicit Continue, rotates the remembered credential, and rejects replay',async()=>{
+    const harness=await runtime();
+    const initial=await login(harness,'owner',true);
+    const remembered=responseCookie(initial.response,MFK_REMEMBER_COOKIE);
+    expect(remembered).toContain('__Host-mfk_remember=');
+    const rememberKeys=[...harness.values.keys()].filter(key=>key.startsWith('identity:remember:'));
+    expect(rememberKeys).toHaveLength(1);
+    const rawRemember=decodeURIComponent(remembered.split('=')[1]!);
+    expect(rememberKeys[0]).not.toContain(rawRemember);
+    expect(JSON.stringify(harness.values.get(rememberKeys[0]!))).not.toContain(rawRemember);
+    const record=harness.values.get(rememberKeys[0]!);
+    expect(Date.parse(record.expiresAt)-Date.parse(record.issuedAt)).toBe(90*24*60*60*1000);
+
+    const available=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{headers:{cookie:remembered}}));
+    expect(available.status).toBe(200);
+    const availableBody=await available.json() as any;
+    expect(availableBody).toMatchObject({state:'CONTINUE_AVAILABLE',actorId:'owner-1',displayName:'Owner',deviceId:'admin-browser-1'});
+    expect(availableBody).not.toHaveProperty('credential');
+
+    const continued=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{
+      method:'POST',headers:{...authHeaders,cookie:remembered},body:JSON.stringify({deviceId:'admin-browser-1'}),
+    }));
+    expect(continued.status).toBe(201);
+    const rotated=responseCookie(continued,MFK_REMEMBER_COOKIE);
+    expect(rotated).toContain('__Host-mfk_remember=');
+    expect(rotated).not.toBe(remembered);
+    expect(harness.values.has(rememberKeys[0]!)).toBe(false);
+
+    const replay=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{
+      method:'POST',headers:{...authHeaders,cookie:remembered},body:JSON.stringify({deviceId:'admin-browser-1'}),
+    }));
+    expect(replay.status).toBe(401);
+  });
+
+  it('cannot use remembered credential for a protected mutation',async()=>{
+    const harness=await runtime();
+    const initial=await login(harness,'owner',true);
+    const remembered=responseCookie(initial.response,MFK_REMEMBER_COOKIE);
+    const response=await harness.store.fetch(new Request('https://internal/identity/admin/authorize-mutation',{
+      method:'POST',headers:{...authHeaders,cookie:remembered},
+    }));
+    expect(response.status).toBe(401);
+  });
+
+  it('forgets the device and revokes remembered credentials after actor authority changes',async()=>{
+    const harness=await runtime();
+    const initial=await login(harness,'owner',true);
+    const remembered=responseCookie(initial.response,MFK_REMEMBER_COOKIE);
+    const forgot=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{
+      method:'DELETE',headers:{...authHeaders,cookie:remembered},
+    }));
+    expect(forgot.status).toBe(200);
+    expect(forgot.headers.get('set-cookie')).toContain('Max-Age=0');
+    const afterForget=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{headers:{cookie:remembered}}));
+    expect(afterForget.status).toBe(401);
+
+    const next=await login(harness,'owner',true);
+    const nextRemembered=responseCookie(next.response,MFK_REMEMBER_COOKIE);
+    const active=harness.values.get('active');
+    active.snapshot.staffAuth.staff[0].adminLogin=false;
+    const revoked=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{headers:{cookie:nextRemembered}}));
+    expect(revoked.status).toBe(401);
+  });
+
+  it.each([
+    ['actor disabled',(staff:any)=>{staff.active=false;}],
+    ['credential changed',(staff:any)=>{staff.pinVerifier={...staff.pinVerifier,hashHex:'f'.repeat(64)};}],
+    ['role changed',(staff:any)=>{staff.role='STAFF';}],
+  ])('revokes the remembered record when %s',async(_label,change)=>{
+    const harness=await runtime();
+    const initial=await login(harness,'owner',true);
+    const remembered=responseCookie(initial.response,MFK_REMEMBER_COOKIE);
+    change(harness.values.get('active').snapshot.staffAuth.staff[0]);
+    const response=await harness.store.fetch(new Request('https://internal/identity/admin/auth/remembered-device',{headers:{cookie:remembered}}));
+    expect(response.status).toBe(401);
+    expect([...harness.values.keys()].filter(key=>key.startsWith('identity:remember:'))).toHaveLength(0);
   });
 });
