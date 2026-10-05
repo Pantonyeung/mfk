@@ -154,10 +154,10 @@ public final class FormalQuoteRoomProducer {
                 .put("comboSelections", new JSONArray(resolved.comboSelections()))
                 .put("materialPriceFacts", materialFacts);
             final Object rawNote = clientLine.get("note");
-            if (rawNote instanceof String && !((String) rawNote).trim().isEmpty()) {
+            if (rawNote instanceof String) {
                 final String note = ((String) rawNote).trim();
                 if (note.length() > 240) throw failure("FORMAL_QUOTE_NOTE_INVALID");
-                normalizedLine.put("note", note);
+                if (!note.isEmpty()) normalizedLine.put("note", note);
             } else if (rawNote != null) {
                 throw failure("FORMAL_QUOTE_NOTE_INVALID");
             }
