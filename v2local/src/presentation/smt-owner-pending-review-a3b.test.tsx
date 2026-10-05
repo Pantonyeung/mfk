@@ -11,6 +11,7 @@ const app=fs.readFileSync(path.join(root,'App.tsx'),'utf8');
 const pendingSource=fs.readFileSync(path.join(root,'features/ordering/PendingOrderReviewWorkspace.tsx'),'utf8');
 const runtimeSource=fs.readFileSync(path.join(root,'runtime/local-runtime.ts'),'utf8');
 const intakeSource=fs.readFileSync(path.join(root,'runtime/customer-cloud-intake.ts'),'utf8');
+const externalSource=fs.readFileSync(path.resolve(root,'../../v3smt/src/external-domain.ts'),'utf8');
 
 const keetaOrder:any={
   id:'MFK-K1',
@@ -67,11 +68,11 @@ describe('SMT consolidation A3B — Summary → Review → Accept presentation',
     expect(pendingSource).not.toContain('fetch(');
   });
 
-  it('moves Customer cloud orders into pending review and requires evidence for electronic payment',()=>{
-    expect(intakeSource).toContain("initialFulfillmentLabel:'待處理'");
-    expect(intakeSource).toContain('CUSTOMER_PAYMENT_EVIDENCE_REQUIRED');
-    expect(intakeSource).toContain('customerName:intent.checkout.name');
-    expect(intakeSource).toContain("paymentVerificationState:'PENDING' as const");
+  it('leaves Customer cloud orders pending until V3 formal review and requires verified electronic evidence',()=>{
+    expect(intakeSource).toContain("if(bridgeRow.bridgeKind==='CUSTOMER')continue");
+    expect(intakeSource).not.toContain('localRuntime.createOrder({');
+    expect(externalSource).toContain("intent.paymentMethod==='ELECTRONIC'&&(intent.evidenceReview!=='VERIFIED'||!intent.paymentEvidenceRef)");
+    expect(externalSource).toContain("commandType:intent.kind==='CUSTOMER'?'EXTERNAL_CUSTOMER_ORDER_ADMIT'");
   });
 
   it('keeps Keeta manual defer capped at two and separate from accept / cancel',()=>{
