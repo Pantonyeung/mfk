@@ -2,7 +2,7 @@
 
 Use two separate checkouts: this handoff branch and an isolated product source checkout. Node 24.16+ supports these TypeScript imports and registerHooks. Java17+ is required for pure native vectors; the original run used JBR21. Chrome is needed for browser cases.
 
-Fetch the relevant implementer's branch/PR and check out the **full SHA listed in README**. The final combined PR is pending. Do not substitute a moving main or branch tip and do not interpret an unavailable local-only source SHA as a test failure.
+Fetch the relevant implementer's branch/PR and check out the **full SHA listed in README**. Final Customer source is available through PR670, branch work/MFP-CUSTOMER-COMBINED-HANDOFF-2026-10-06: publication d7066c1d2a05d4e8102d463e13a1d3d26ab274ee retains tested product b4ae57a86d187bd58427ef6d09e487464da316b5 as its direct parent. Use the exact product SHA for the original acceptance rerun. Do not substitute a moving main or branch tip, and do not cherry-pick its already integrated UI/client/server repairs again.
 
 Install only the locked dependencies needed in the source checkout, using the repository's normal npm ci --ignore-scripts --no-audit --no-fund. Harnesses import the source's existing dependencies; there is no second package or product engine.
 
