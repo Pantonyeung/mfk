@@ -127,7 +127,7 @@ export interface MfpExternalReadModel{
 }
 
 export type MfpExternalAdapterAction=
-  |Readonly<{kind:'ACK_ACCEPTED';externalKind:MfpExternalIntent['kind'];identity:string;canonicalOrderId:string;canonicalDisplay?:string;committedAt?:string;totalMinor?:number;providerMessageId?:string}>
+  |Readonly<{kind:'ACK_ACCEPTED';externalKind:MfpExternalIntent['kind'];identity:string;submissionId?:string;idempotencyKey?:string;canonicalOrderId:string;canonicalDisplay?:string;committedAt?:string;totalMinor?:number;providerMessageId?:string}>
   |Readonly<{kind:'CUSTOMER_EVIDENCE_REVIEW';submissionId:string;idempotencyKey:string;evidenceRef:string;evidenceReview:Exclude<MfpPaymentEvidenceReview,'NOT_REQUIRED'|'UNREVIEWED'>}>
   |Readonly<{kind:'CUSTOMER_PENDING_CANCEL';submissionId:string;idempotencyKey:string;reason:string}>
   |Readonly<{kind:'CUSTOMER_MODIFICATION_PROPOSE';submissionId:string;idempotencyKey:string;proposal:string}>
@@ -596,6 +596,7 @@ export function createMfpExternalAdmissionSession(input:{
         try{
           const ack=await input.adapter.submitExternalAction(Object.freeze({
             kind:'ACK_ACCEPTED',externalKind:input.intent.kind,identity:externalIdentity(input.intent),
+            ...(input.intent.kind==='CUSTOMER'?{submissionId:input.intent.submissionId,idempotencyKey:input.intent.idempotencyKey}:{}),
             canonicalOrderId:order.orderId,canonicalDisplay:order.displayNumber,committedAt:order.createdAt,
             totalMinor:order.recognizedAmountMinor+order.outstandingAmountMinor,
             ...(input.intent.kind==='KEETA'?{providerMessageId:input.intent.providerMessageId}:{}),
