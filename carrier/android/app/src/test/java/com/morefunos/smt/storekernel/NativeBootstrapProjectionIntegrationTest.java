@@ -23,7 +23,7 @@ public class NativeBootstrapProjectionIntegrationTest {
     FormalAdminConfigProducer config; MfpNativeSecurityProducer security;
     long now=1791158400000L;
     @Before public void open(){db=StoreKernelDatabase.configure(Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),StoreKernelDatabase.class)).build();coordinator=new StoreKernelTransactionCoordinator(db);config=new FormalAdminConfigProducer(coordinator,"MF01");security=new MfpNativeSecurityProducer(coordinator,"MF01",()->now);}
-    @After public void close(){coordinator.close();db.shutdown();}
+    @After public void close(){coordinator.close();db.closeStoreKernel();}
     static String hex(byte[] bytes){StringBuilder result=new StringBuilder();for(byte b:bytes)result.append(String.format(Locale.ROOT,"%02x",b));return result.toString();}
     static JSONObject projection(String schema,int revision,String fingerprint,JSONObject payload)throws Exception{
         String payloadJson=payload.toString();String material=String.join("\n","MFP_NATIVE_PROJECTION_DIGEST_V1",schema,"MF01",String.valueOf(revision),fingerprint,"2026-10-05T00:00:00Z","test-admin",payloadJson);
