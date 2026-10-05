@@ -1,4 +1,5 @@
 import {describe,it,expect} from 'vitest';
+import {readV3CanonicalAdminActive} from '../../v3admin/src/canonical.ts';
 import worker,{AdminSyncStore} from '../../v3admin/worker.ts';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
 import {createStaffPinVerifier} from '../../contracts/staff-auth-v1.ts';
@@ -25,7 +26,7 @@ async function harness(){
   const request=(path,method='GET',body,credential,extra={})=>worker.fetch(new Request(adminOrigin+'/api/mfp-device/'+path+'?'+new URLSearchParams(identity),{method,headers:{'content-type':'application/json',...(credential?{'x-mfp-device-credential':credential}:{}),...extra},...(body?{body:JSON.stringify(body)}:{})}),env);
   const approve=()=>request('approval','POST',identity,undefined,{'origin':adminOrigin,'sec-fetch-site':'same-origin','x-mfk-admin-session':adminToken});
   const pair=async()=>{const approval=await approve();expect(approval.status).toBe(201);const {pairingCode}=await approval.json();const response=await request('pair','POST',{...identity,pairingCode});expect(response.status).toBe(201);return response.json();};
-  return {active,data,request,pair,store};
+  return {active,data,request,pair,store,env};
 }
 
 describe('Device Bootstrap server security acceptance',()=>{
@@ -41,15 +42,42 @@ describe('Device Bootstrap server security acceptance',()=>{
     expect((await legacy()).status).toBe(401);
   });
 
-  it('admin browser active readback excludes private auth material and preserves canonical attribution',async()=>{
+  it('real Admin canonical reader accepts browser-safe readback while retaining canonical source fingerprint',async()=>{
     const h=await harness();
-    const response=await h.store.fetch(new Request('https://internal/admin-browser/active?storeId=MF01',{headers:{'x-mfk-admin-session':adminToken}}));
-    expect(response.status).toBe(200);
-    const body=await response.json();
-    expect(body.revision).toBe(h.active.revision);
-    expect(body.fingerprint).toBe(h.active.fingerprint);
-    expect(body.publishedAt).toBe(h.active.publishedAt);
-    expect(JSON.stringify(body)).not.toMatch(/pinVerifier|hashHex|saltHex|providerSecret|providerSecrets|credentialHash|apiKey|accessToken|refreshToken/i);
-    expect(JSON.stringify(h.data.get('active'))).toContain('pinVerifier');
+    const originalFetch=globalThis.fetch;
+    let browserBody;
+    globalThis.fetch=async(input,init)=>{
+      const raw=typeof input==='string'||input instanceof URL?String(input):input.url;
+      const url=raw.startsWith('http')?raw:adminOrigin+raw;
+      const request=new Request(url,init);
+      const response=await worker.fetch(request,h.env);
+      if(new URL(url).pathname==='/api/admin-browser/active'){
+        browserBody=await response.clone().json();
+      }
+      return response;
+    };
+    try{
+      const readback=await readV3CanonicalAdminActive({storeId:'MF01',sessionToken:adminToken});
+      expect(readback.schema).toBe('MFK_ADMIN_BROWSER_ACTIVE_READBACK_V1');
+      expect(readback.sourceRevision).toBe(h.active.revision);
+      expect(readback.revision).toBe(h.active.revision);
+      expect(readback.sourceFingerprint).toBe(h.active.fingerprint);
+      expect(readback.fingerprint).toBe(h.active.fingerprint);
+      expect(readback.publishedAt).toBe(h.active.publishedAt);
+      expect(readback.adminFingerprint).toBe(h.active.adminFingerprint);
+      expect(JSON.stringify(readback)).not.toMatch(/pinVerifier|hashHex|saltHex|providerSecret|providerSecrets|credentialHash|apiKey|accessToken|refreshToken/i);
+      expect(JSON.stringify(browserBody)).not.toMatch(/pinVerifier|hashHex|saltHex|providerSecret|providerSecrets|credentialHash|apiKey|accessToken|refreshToken/i);
+      expect(browserBody.sourceFingerprint).toBe(h.active.fingerprint);
+      expect(browserBody.sourceRevision).toBe(h.active.revision);
+      expect(JSON.stringify(h.data.get('active'))).toContain('pinVerifier');
+      expect(h.data.get('active')).toEqual(h.active);
+      // Existing draft/publish consumers read .fingerprint as their optimistic-lock base.
+      // The browser contract aliases it only to the canonical source fingerprint; it is never recomputed from the sanitized snapshot.
+      const draftBaseFingerprint=readback.fingerprint;
+      expect(draftBaseFingerprint).toBe(h.active.fingerprint);
+      expect(draftBaseFingerprint).toBe(readback.sourceFingerprint);
+    }finally{
+      globalThis.fetch=originalFetch;
+    }
   });
 });
