@@ -551,6 +551,7 @@ function commandForIntent(intent:MfpExternalIntent,createdAt:string):Omit<MfpSto
       idempotencyKey:intent.idempotencyKey,serviceMode:intent.serviceMode,paymentMethod:intent.paymentMethod,
       paymentChannelId:intent.paymentChannelId,paymentEvidenceRef:intent.paymentEvidenceRef,
       paymentEvidenceReview:intent.evidenceReview,customerDisplayName:intent.customerDisplayName,phone:intent.phone,
+      previewAmountMinor:intent.previewAmountMinor,customerMenuRevision:intent.revision,
       intent:intent.formalIntent,productIds:Object.freeze([...intent.productIds]),
     }):Object.freeze({
       source:'KEETA',externalIdentity:externalIdentity(intent),providerShopId:intent.providerShopId,
