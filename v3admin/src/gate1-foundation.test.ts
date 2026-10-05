@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {QueryClient} from '@tanstack/react-query';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
 import {canonicalPresentationAllowed,readV3CanonicalAdminActive,v3AdminCanonicalQueryKey} from './canonical.ts';
-import {releaseIdentityMatches,releaseVerificationMatches,runtimeIdentityMatches,V3_RELEASE_REFETCH_INTERVAL_MS} from './release.ts';
+import {releaseIdentityMatches,releaseVerificationMatches,runtimeIdentityMatches,runtimeWorkspacePresentationAllowed} from './release.ts';
 import {V3_ADMIN_STATE_AUTHORITY,resetV3AdminServerQueries} from './state-authority.ts';
 
 afterEach(()=>vi.unstubAllGlobals());
@@ -62,7 +62,6 @@ describe('Admin V3 one-shot Gate 1',()=>{
     expect(releaseVerificationMatches(same,same,true)).toBe(true);
     expect(releaseVerificationMatches(same,same,false)).toBeNull();
     expect(releaseVerificationMatches(same,undefined,true)).toBeNull();
-    expect(V3_RELEASE_REFETCH_INTERVAL_MS).toBeGreaterThan(0);
   });
 
   it('requires the client, serving manifest and Worker source to match before presentation',()=>{
@@ -72,6 +71,14 @@ describe('Admin V3 one-shot Gate 1',()=>{
     expect(runtimeIdentityMatches(same,{...same,releaseId:'r2'},true,same.sourceSha,true)).toBe(false);
     expect(runtimeIdentityMatches(same,same,false,same.sourceSha,true)).toBeNull();
     expect(runtimeIdentityMatches(same,same,true,same.sourceSha,false)).toBeNull();
+  });
+
+  it('keeps an authenticated admitted workspace mounted while a background identity check is pending or reports an update',()=>{
+    expect(runtimeWorkspacePresentationAllowed({liveMatch:null,previouslyAdmitted:true,authenticated:true})).toBe(true);
+    expect(runtimeWorkspacePresentationAllowed({liveMatch:false,previouslyAdmitted:true,authenticated:true})).toBe(true);
+    expect(runtimeWorkspacePresentationAllowed({liveMatch:null,previouslyAdmitted:false,authenticated:true})).toBe(false);
+    expect(runtimeWorkspacePresentationAllowed({liveMatch:false,previouslyAdmitted:true,authenticated:false})).toBe(false);
+    expect(runtimeWorkspacePresentationAllowed({liveMatch:true,previouslyAdmitted:false,authenticated:false})).toBe(true);
   });
 
   it('never presents cached canonical data during refresh or after a failed fresh read',()=>{
@@ -93,6 +100,9 @@ describe('Admin V3 one-shot Gate 1',()=>{
     expect(source('formal-read-model.tsx')).not.toContain('new WebSocket');
     expect(source('formal-read-model.tsx')).not.toContain('window.setTimeout(connect');
     expect(source('App.tsx')).toContain('await resetV3AdminServerQueries(queryClient)');
+    expect(source('App.tsx')).toContain('refetchInterval:false');
+    expect(source('App.tsx')).toContain("window.addEventListener('pageshow'");
+    expect(source('release.ts')).not.toContain('60_000');
   });
 
   it('can clear only the in-memory V3 query cache and force active queries back to server truth',async()=>{

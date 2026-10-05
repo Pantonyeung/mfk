@@ -1,44 +1,33 @@
 {
   "version": 1,
-  "capability": "MFK_ADMIN_V3_C50_SECURITY_INTEGRATION_R1",
-  "base_sha": "c50c19aa88a9bdb3874c7513bb7f51493a9beb87",
-  "root_control": "OWNER_DIRECTED_ADMIN_RECOVERY_2026_10_05",
-  "product_control": "MFP_ADMIN_V3_C50_INTEGRATION_R1_2026_10_05",
+  "capability": "MFK_S2_ADMIN_STABILITY_R1",
+  "base_sha": "fa9d8415ae59c34f09401f2e07142a141d18f3cc",
+  "root_control": "GITHUB_ISSUE_660_WORKER_A",
+  "product_control": "MFK-S2-ADMIN-STABILITY-R1",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    ".github/workflows/deploy-mfk-admin.yml",
-    "COMMANDER_CURRENT.md",
-    "HANDOFF_CURRENT.md",
-    "contracts/admin-config-sync-v1.ts",
-    "contracts/pos-tender-policy-v1.ts",
-    "contracts/print-template-catalog-v1.ts",
-    "docs/implementation/MFP_ADMIN_V3_C50_INTEGRATION_R1_2026-10-05.md",
-    "v2admin/src/admin-cookie-read-authority.test.ts",
-    "v2admin/src/admin-shell-freshness-r2.test.ts",
-    "v2admin/src/admin-v3-deployment-boundary.test.ts",
-    "v2admin/src/hosting-h1.test.ts",
-    "v2admin/worker.ts",
-    "v2admin/wrangler.jsonc",
-    "v3admin/**"
+    "v3admin/src/App.tsx",
+    "v3admin/src/auth.ts",
+    "v3admin/src/cookie-session.test.ts",
+    "v3admin/src/gate1-foundation.test.ts",
+    "v3admin/src/release.ts"
   ],
   "authority_impact": "NONE;_V2ADMIN_WORKER_AND_ADMINSYNCSTORE_REMAIN_THE_ONLY_ADMIN_BACKEND_CONFIG_AND_SESSION_AUTHORITIES;_V3_IS_CLIENT_ASSETS_ONLY",
   "persistence_impact": "NONE;_NO_DATABASE_NAMESPACE_DURABLE_OBJECT_MIGRATION_R2_BUCKET_OR_CANONICAL_SCHEMA_CHANGE",
   "provider_impact": "NONE;_KEETA_LONG_LIVED_CONNECTION_TOKEN_AUTO_REFRESH_OAUTH_ENDPOINTS_BINDINGS_PAYLOAD_WEBHOOK_AND_PROVIDER_MUTATIONS_ARE_NO_TOUCH",
   "transaction_impact": "NONE;_NO_ORDER_PRICING_PAYMENT_FULFILLMENT_PRINT_OR_STORE_KERNEL_AUTHORITY_CHANGE",
-  "production_routing_impact": "NONE_IN_PREPARE;_EXISTING_MFK_ADMIN_SERVICE_AND_DOMAIN_ONLY_IF_A_LATER_EXACT_SHA_PROMOTE_IS_GRANTED",
+  "production_routing_impact": "NONE;_NO_DEPLOY_OR_ROUTE_CHANGE_AUTHORIZED",
   "expected_behavior_change": [
-    "The complete Admin V3 interface is built as the mfk-admin client while the existing C50 v2admin Worker remains the sole backend.",
-    "Admin V3 login, remembered-device continue, session readback and logout use the C50 24-hour HttpOnly cookie contract without browser-readable session tokens.",
-    "Category, Product, server Draft, publish, version and canonical readback flows use the existing same-origin Admin APIs and canonical authority.",
-    "Client release identity and no-store asset policy prevent an old V2 or stale V3 shell from being accepted as current."
+    "An already admitted authenticated Admin workspace remains mounted while background release or health verification is pending, fails, or detects a newer client; local unsaved editor input remains present and the release strip reports the update.",
+    "The fixed sixty-second release polling is removed while initial open, reconnect, foreground focus, pageshow and manual identity refresh remain available.",
+    "A session readback started before logout cannot restore the revoked session after its delayed response arrives."
   ],
   "non_goals": [
-    "No deploy, merge, production switch, data write, live publish, transaction, OTA, Builder, device or physical browser acceptance in PREPARE.",
-    "No second Admin Worker, Auth Engine, config authority, database, Durable Object, R2 bucket, namespace or migration.",
-    "No Customer, MFP Pad, MFP Mobile, Owner, Order, Pricing, Payment, Fulfillment or Print behavior change.",
-    "No change to Keeta runtime, long-lived connection, token auto-refresh, provider credentials, OAuth, endpoints, bindings, payloads, webhooks or provider mutations.",
-    "No multi-store platform, SSO, OTP or speculative world-scale architecture."
+    "No deploy, merge, production switch, live publish, OTA or physical acceptance.",
+    "No Worker, server endpoint, schema, persistence, authority or session-cookie contract change.",
+    "No POS transaction core, Order writer, Customer or Keeta contract change.",
+    "No broad Admin refactor or new polling transport."
   ],
-  "rollback_sha": "c50c19aa88a9bdb3874c7513bb7f51493a9beb87",
+  "rollback_sha": "fa9d8415ae59c34f09401f2e07142a141d18f3cc",
   "severity": "HARD_BLOCK"
 }

@@ -32,6 +32,7 @@ export class V3AdminHttpError extends Error{
 const mutationHeaders=Object.freeze({'content-type':'application/json','x-mfk-csrf':'MFK_IDENTITY_V1'});
 let currentSession:V3AdminSession|null=null;
 let sessionReadbackInFlight:Promise<V3AdminSession|null>|null=null;
+let sessionEpoch=0;
 const listeners=new Set<(session:V3AdminSession|null)=>void>();
 
 function apiBase(){
@@ -93,13 +94,15 @@ export async function deriveV3AdminProofHex(input:{
   return hmacHex(derived,'MFK_IDENTITY_ADMIN_LOGIN_V1\n'+input.challengeId+'\n'+input.loginId+'\n'+input.nonce);
 }
 
-export async function refreshV3AdminSession(){
+export async function refreshV3AdminSession(expectedEpoch=sessionEpoch){
   try{
     const body=await request('/api/identity/admin/auth/session?storeId='+MFK_SINGLE_STORE_ID,{method:'GET'});
+    if(expectedEpoch!==sessionEpoch)return null;
     const session=validateIdentitySessionView(body);
     if(session.role!=='ADMIN')throw new Error('V3_ADMIN_SESSION_ROLE_INVALID');
     return setCurrentSession(session);
   }catch(error){
+    if(expectedEpoch!==sessionEpoch)return null;
     setCurrentSession(null);
     if(error instanceof V3AdminHttpError&&error.status===401)return null;
     throw error;
@@ -111,6 +114,7 @@ export async function loginV3Admin(loginId:string,pin:string,rememberDevice=true
   const cleanPin=String(pin||'').replace(/\D/g,'');
   if(!account)throw new Error('請輸入登入編號');
   if(cleanPin.length<4||cleanPin.length>8)throw new Error('PIN 必須為 4–8 位數字');
+  const expectedEpoch=++sessionEpoch;
   const rawChallenge=await request('/api/identity/admin/auth/challenge?storeId='+MFK_SINGLE_STORE_ID,{
     method:'POST',headers:mutationHeaders,body:JSON.stringify({loginId:account}),
   });
@@ -127,7 +131,7 @@ export async function loginV3Admin(loginId:string,pin:string,rememberDevice=true
     body:JSON.stringify({loginId:account,challengeId:challenge.challengeId,proofHex,deviceId:v3AdminDeviceId(),rememberDevice}),
   });
   validateIdentitySessionView(verified);
-  const confirmed=await refreshV3AdminSession();
+  const confirmed=await refreshV3AdminSession(expectedEpoch);
   if(!confirmed)throw new Error('V3_ADMIN_SESSION_READBACK_REQUIRED');
   return confirmed;
 }
@@ -145,13 +149,14 @@ export async function readRememberedV3AdminDevice(){
 }
 
 export async function continueV3Admin(remembered?:RememberedV3AdminDevice){
+  const expectedEpoch=++sessionEpoch;
   const expected=remembered??await readRememberedV3AdminDevice();
   if(!expected)throw new Error('V3_ADMIN_REMEMBERED_DEVICE_REQUIRED');
   const body=await request('/api/identity/admin/auth/remembered-device?storeId='+MFK_SINGLE_STORE_ID,{
     method:'POST',headers:mutationHeaders,body:JSON.stringify({deviceId:expected.deviceId}),
   });
   validateIdentitySessionView(body);
-  const confirmed=await refreshV3AdminSession();
+  const confirmed=await refreshV3AdminSession(expectedEpoch);
   if(!confirmed)throw new Error('V3_ADMIN_SESSION_READBACK_REQUIRED');
   return confirmed;
 }
@@ -161,12 +166,14 @@ export async function forgetRememberedV3AdminDevice(){
 }
 
 export async function logoutV3Admin(forgetDevice=false){
+  const expectedEpoch=++sessionEpoch;
+  setCurrentSession(null);
   try{
     await request('/api/identity/admin/auth/session?storeId='+MFK_SINGLE_STORE_ID,{
       method:'POST',headers:mutationHeaders,body:JSON.stringify({forgetDevice}),
     });
-  }finally{setCurrentSession(null);}
-  const confirmed=await refreshV3AdminSession();
+  }finally{if(expectedEpoch===sessionEpoch)setCurrentSession(null);}
+  const confirmed=await refreshV3AdminSession(expectedEpoch);
   if(confirmed)throw new Error('V3_ADMIN_LOGOUT_NOT_CONFIRMED');
   return null;
 }

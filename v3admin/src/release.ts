@@ -4,8 +4,6 @@ export interface V3ClientReleaseIdentity{
   readonly buildTime:string;
 }
 
-export const V3_RELEASE_REFETCH_INTERVAL_MS=60_000;
-
 declare const __MFK_CLIENT_RELEASE_ID__:string;
 declare const __MFK_CLIENT_SOURCE_SHA__:string;
 declare const __MFK_CLIENT_BUILD_TIME__:string;
@@ -53,4 +51,12 @@ export function runtimeIdentityMatches(
   if(releaseMatch===false)return false;
   if(releaseMatch!==true||!backendVerificationCurrent||!backendSourceSha)return null;
   return backendSourceSha===client.sourceSha;
+}
+
+export function runtimeWorkspacePresentationAllowed(input:{
+  readonly liveMatch:boolean|null;
+  readonly previouslyAdmitted:boolean;
+  readonly authenticated:boolean;
+}){
+  return input.liveMatch===true||(input.previouslyAdmitted&&input.authenticated);
 }
