@@ -7,6 +7,7 @@ import {
   logoutV3Admin,
   readRememberedV3AdminDevice,
   refreshV3AdminSession,
+  subscribeV3AdminSession,
 } from './auth.ts';
 import {MFK_IDENTITY_SESSION_SCHEMA} from '../../contracts/identity-session-v1.ts';
 
@@ -119,6 +120,39 @@ describe('Admin V3 C50 cookie session',()=>{
     const response=await fetchWithV3AdminSessionReadback('/protected',{method:'GET'});
     expect(response.status).toBe(200);
     expect(protectedCalls).toBe(2);
+  });
+
+  it('does not let a delayed pre-logout session readback restore the revoked session',async()=>{
+    vi.stubGlobal('localStorage',storage());
+    let resolveOldRead!:(response:Response)=>void;
+    let reads=0;
+    const fetcher=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      const url=String(input);
+      if(url.includes('/session')&&init?.method==='POST')return new Response(JSON.stringify({state:'LOGGED_OUT'}));
+      if(url.includes('/session')&&init?.method==='GET'){
+        reads++;
+        if(reads===1)return new Response(JSON.stringify(session()));
+        if(reads===2)return new Promise<Response>(resolve=>{resolveOldRead=resolve;});
+        return new Response(JSON.stringify({code:'AUTH_UNAUTHORIZED'}),{status:401});
+      }
+      throw new Error('UNEXPECTED_URL:'+url+':'+String(init?.method));
+    });
+    vi.stubGlobal('fetch',fetcher);
+    await refreshV3AdminSession();
+    const seen:Array<ReturnType<typeof session>|null>=[];
+    const unsubscribe=subscribeV3AdminSession(value=>seen.push(value));
+    try{
+      const oldRead=refreshV3AdminSession();
+      await vi.waitFor(()=>expect(reads).toBe(2));
+      await logoutV3Admin(false);
+      resolveOldRead(new Response(JSON.stringify(session())));
+      await oldRead;
+      let current:ReturnType<typeof session>|null|undefined;
+      const readCurrent=subscribeV3AdminSession(value=>{current=value;});
+      readCurrent();
+      expect(current).toBeNull();
+      expect(seen.at(-1)).toBeNull();
+    }finally{unsubscribe();}
   });
 
   it('keeps browser-readable Admin credentials out of the production V3 client',()=>{

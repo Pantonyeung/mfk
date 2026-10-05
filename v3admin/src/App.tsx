@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {AdminShell} from './admin-shell.tsx';
 import {readV3BackendHealth,v3QueryKeys} from './api.ts';
@@ -17,8 +17,8 @@ import {canonicalPresentationAllowed,readV3CanonicalAdminActive,summarizeV3Canon
 import {
   readServingRelease,
   runtimeIdentityMatches,
+  runtimeWorkspacePresentationAllowed,
   V3_CLIENT_RELEASE,
-  V3_RELEASE_REFETCH_INTERVAL_MS,
 } from './release.ts';
 import {v3AdminPreviewRequested,v3AdminConfigurationWritesEnabled} from './release-mode.ts';
 import {scopeFromSession} from './scope.ts';
@@ -43,12 +43,13 @@ function reloadLatestClient(){
   window.location.replace(url.toString());
 }
 
-function ReleaseStatus({match,pending,error,servingId}:{match:boolean|null;pending:boolean;error:boolean;servingId?:string}){
+function ReleaseStatus({match,pending,error,servingId,onRefresh}:{match:boolean|null;pending:boolean;error:boolean;servingId?:string;onRefresh:()=>void}){
   return <section className="v3-release-strip" data-state={match===true?'ok':match===false?'danger':'pending'} aria-live="polite">
     <div><span>目前介面版本</span><strong>{V3_CLIENT_RELEASE.releaseId}</strong></div>
     <div><span>伺服器版本</span><strong>{pending?'正在確認…':error?'暫時無法確認':servingId}</strong></div>
     <div><span>狀態</span><strong>{match===true?'版本一致':match===false?'版本不一致 · 請載入最新版本':'正在確認版本'}</strong></div>
     {match===false?<button type="button" onClick={reloadLatestClient}>載入最新版本</button>:null}
+    {match===null&&!pending?<button type="button" onClick={onRefresh}>重新確認版本</button>:null}
   </section>;
 }
 
@@ -169,6 +170,7 @@ export function V3AdminApp(){
   const [authBusy,setAuthBusy]=useState(false);
   const [authError,setAuthError]=useState('');
   const [freshResetBusy,setFreshResetBusy]=useState(false);
+  const runtimeAdmitted=useRef(false);
   const uiPreview=previewRequested();
   const configurationWritesEnabled=v3AdminConfigurationWritesEnabled(import.meta.env.VITE_MFK_V3_CONFIG_WRITES_ENABLED as string|undefined);
 
@@ -186,9 +188,15 @@ export function V3AdminApp(){
   const health=useQuery({queryKey:v3QueryKeys.health,queryFn:readV3BackendHealth,enabled:!uiPreview});
   const servingRelease=useQuery({
     queryKey:['mfk','admin-v3','client-release','serving'],queryFn:readServingRelease,staleTime:0,
-    refetchInterval:V3_RELEASE_REFETCH_INTERVAL_MS,refetchOnMount:'always',refetchOnWindowFocus:true,refetchOnReconnect:true,retry:1,
+    refetchInterval:false,refetchOnMount:'always',refetchOnWindowFocus:true,refetchOnReconnect:true,retry:1,
     enabled:!uiPreview,
   });
+  useEffect(()=>{
+    if(uiPreview)return;
+    const onPageShow=()=>{void servingRelease.refetch();void health.refetch();};
+    window.addEventListener('pageshow',onPageShow);
+    return()=>window.removeEventListener('pageshow',onPageShow);
+  },[health.refetch,servingRelease.refetch,uiPreview]);
   const scope=useMemo(()=>session?scopeFromSession(session):null,[session]);
   const canonical=useQuery({
     queryKey:scope?v3AdminCanonicalQueryKey(scope.storeId):['mfk','admin-v3','canonical','disabled'],
@@ -210,8 +218,21 @@ export function V3AdminApp(){
     health.data?.sourceSha,
     health.isSuccess&&!health.isFetching&&!health.isRefetchError&&!health.isPaused,
   );
+  if(releaseMatch===true)runtimeAdmitted.current=true;
+  const runtimePresentationAllowed=runtimeWorkspacePresentationAllowed({
+    liveMatch:releaseMatch,
+    previouslyAdmitted:runtimeAdmitted.current,
+    authenticated:Boolean(session),
+  });
   const summary=canonical.data?summarizeV3Canonical(canonical.data):null;
-  const releaseStatus=<ReleaseStatus match={releaseMatch} pending={servingRelease.isPending} error={servingRelease.isError} servingId={servingRelease.data?.releaseId}/>;
+  const refreshRuntimeIdentity=()=>{void servingRelease.refetch();void health.refetch();};
+  const releaseStatus=<ReleaseStatus
+    match={releaseMatch}
+    pending={servingRelease.isPending||health.isPending}
+    error={servingRelease.isError||servingRelease.isRefetchError||health.isError||health.isRefetchError}
+    servingId={servingRelease.data?.releaseId}
+    onRefresh={refreshRuntimeIdentity}
+  />;
 
   const signIn=async()=>{
     if(authBusy)return;
@@ -265,12 +286,12 @@ export function V3AdminApp(){
     <section className="v3-login-card"><div><small>MoreFun</small><h2>準備店舖管理系統</h2><p>確認完成前唔會顯示舊 menu 或快取資料。</p></div></section>
   </main>;
 
-  if(releaseMatch!==true)return <main className="v3-auth-shell" aria-busy={servingRelease.isPending||health.isPending}>
+  if(!runtimePresentationAllowed)return <main className="v3-auth-shell" aria-busy={servingRelease.isPending||health.isPending}>
     <header className="v3-auth-head"><div><small>MFK Admin V3</small><h1>正在確認最新介面</h1><p>Client、Worker 同發佈版本未完全一致前，系統唔會顯示 menu、價格或舊快取資料。</p></div></header>
     {releaseStatus}
     <section className="v3-login-card">
       <div><small>Freshness Gate</small><h2>{releaseMatch===false?'版本不一致':'正在向伺服器確認'}</h2><p>{releaseMatch===false?'請載入最新版本後再繼續。':'確認時間通常好短；期間只顯示品牌載入畫面。'}</p></div>
-      {releaseMatch===null&&!servingRelease.isPending&&!health.isPending?<button className="v3-primary" type="button" onClick={()=>{void servingRelease.refetch();void health.refetch();}}>重新確認</button>:null}
+      {releaseMatch===null&&!servingRelease.isPending&&!health.isPending?<button className="v3-primary" type="button" onClick={refreshRuntimeIdentity}>重新確認</button>:null}
     </section>
   </main>;
 
