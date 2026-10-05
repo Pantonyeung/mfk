@@ -71,6 +71,7 @@ function fixture(options:{
 }={}){
   const formalSession=options.formalSession??session('AUTHENTICATED');
   const authority:MfpSecurityAuthority={
+    pairDevice:vi.fn(async device=>Object.freeze({...device,status:'AUTHORIZED'})),
     readDeviceAuthorization:vi.fn(async device=>Object.freeze({...device,status:options.deviceStatus??'AUTHORIZED'})),
     loginStaff:vi.fn(async()=>options.loginResult??{state:'AUTHENTICATED' as const,session:formalSession}),
     readStaffSession:vi.fn(async()=>options.readback??formalSession),
@@ -312,6 +313,46 @@ describe('MFP V3 A2 security port',()=>{
 
 describe('security asynchronous session ownership',()=>{
   function pending<T>(){let resolve!:(value:T)=>void;let reject!:(reason:Error)=>void;const promise=new Promise<T>((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};}
+
+
+  it('re-pair invalidates an active staff session immediately and requires fresh login',async()=>{
+    const value=fixture();await authorizeAndLogin(value);
+    const pairing=pending<MfpDeviceIdentity>();vi.mocked(value.authority.pairDevice!).mockReturnValueOnce(pairing.promise);
+    const work=value.security.pairDevice!('PAIR-CODE');
+    expect(value.security.getSnapshot()).toMatchObject({session:null,sessionState:'UNAUTHORIZED'});
+    expect(()=>value.security.precheckFrontlineAction()).toThrow('MFP_DEVICE_UNKNOWN');
+    pairing.resolve(Object.freeze({...value.security.getSnapshot().device!,status:'AUTHORIZED'}));await work;
+    expect(value.security.getSnapshot()).toMatchObject({device:{status:'AUTHORIZED'},session:null,sessionState:'UNAUTHORIZED'});
+    expect(()=>value.security.precheckFrontlineAction()).toThrow('MFP_STAFF_SESSION_UNAUTHORIZED');
+    await value.security.loginStaff('STAFF-01','2468');
+    expect(()=>value.security.precheckFrontlineAction()).not.toThrow();
+  });
+
+  it('late login completion cannot restore a session across re-pair trust transition',async()=>{
+    const value=fixture();await value.security.loadDevice();await value.security.refreshDeviceAuthorization();
+    const login=pending<MfpStaffLoginResult>();vi.mocked(value.authority.loginStaff).mockReturnValueOnce(login.promise);
+    const oldLogin=value.security.loginStaff('STAFF-01','2468');await value.security.pairDevice!('PAIR-CODE');
+    login.resolve({state:'AUTHENTICATED',session:value.formalSession});await oldLogin;
+    expect(value.security.getSnapshot()).toMatchObject({device:{status:'AUTHORIZED'},session:null,sessionState:'UNAUTHORIZED'});
+    expect(()=>value.security.precheckFrontlineAction()).toThrow('MFP_STAFF_SESSION_UNAUTHORIZED');
+  });
+
+  it('late staff-session readback cannot restore a session across re-pair trust transition',async()=>{
+    const value=fixture();await authorizeAndLogin(value);
+    const readback=pending<MfpStaffSession>();vi.mocked(value.authority.readStaffSession).mockReturnValueOnce(readback.promise);
+    const oldReadback=value.security.refreshStaffSession();await value.security.pairDevice!('PAIR-CODE');
+    readback.resolve(value.formalSession);await oldReadback;
+    expect(value.security.getSnapshot()).toMatchObject({device:{status:'AUTHORIZED'},session:null,sessionState:'UNAUTHORIZED'});
+    expect(()=>value.security.precheckFrontlineAction()).toThrow('MFP_STAFF_SESSION_UNAUTHORIZED');
+  });
+
+  it('pair failure does not resurrect the prior staff session',async()=>{
+    const value=fixture();await authorizeAndLogin(value);
+    vi.mocked(value.authority.pairDevice!).mockRejectedValueOnce(new Error('PAIR_TIMEOUT'));
+    await expect(value.security.pairDevice!('PAIR-CODE')).rejects.toThrow('PAIR_TIMEOUT');
+    expect(value.security.getSnapshot()).toMatchObject({device:{status:'UNKNOWN'},session:null,sessionState:'UNAUTHORIZED'});
+    expect(()=>value.security.precheckFrontlineAction()).toThrow('MFP_DEVICE_UNKNOWN');
+  });
 
   it('does not restore a login that completed after logout',async()=>{
     const value=fixture();await value.security.loadDevice();await value.security.refreshDeviceAuthorization();
