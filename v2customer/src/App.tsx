@@ -4,7 +4,7 @@ import {resolveCustomerRuntimePort} from './runtime';
 import {buildCustomerRecommendations} from './recommendation';
 import {publishedCartRepairs,quotePublishedCart,repairPublishedCartLine} from './local-quote';
 import {buildWhatsAppFallbackUrl} from './whatsapp-fallback';
-import {customerComboPublishedUnitMinor,customerStandalonePublishedUnitMinor,restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,toggleCustomerComboSelection,toggleCustomerSelection,validateCustomerComboSelection,validateCustomerSelections,type CustomerComboSelectionState,type CustomerSelectionState} from './selection';
+import {configuredCustomerSelections,groupedCustomerOptions,restoreCustomerOptionSelectionState,customerComboPublishedUnitMinor,customerStandalonePublishedUnitMinor,restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,toggleCustomerComboSelection,toggleCustomerSelection,validateCustomerComboSelection,validateCustomerSelections,type CustomerComboSelectionState,type CustomerSelectionState} from './selection';
 import {BottomNavigation,StatusBanner,type ActionState,type ProductOriginRect} from './ui/primitives';
 import {CartView,MemberView,type MenuLayout} from './components/customer-views';
 import {CheckoutUi4View,type CustomerUi4CheckoutStep} from './components/customer-checkout-ui4';
@@ -350,7 +350,12 @@ export function App(){
     }
     setSelectedProduct(product);
     setSelectedProductOrigin(origin);
-    setSelections(restored);
+    const mainPoolId=menu?.combos?.find(combo=>combo.comboId===line?.combo?.comboId)?.mainPoolId;
+    const mainOptions=line?.combo?.selections.find(row=>row.poolId===mainPoolId)?.optionSelections;
+    const groupedOptions=mainOptions??(!line?.combo?line?.optionSelections:undefined);
+    setSelections(groupedOptions!==undefined
+      ?configuredCustomerSelections(product,restoreCustomerOptionSelectionState(groupedOptions))
+      :restored);
     setSelectedComboEnabled(Boolean(line?.combo));
     setSelectedComboSelections(restoreCustomerComboSelectionState(line?.combo));
     setSelectedVariationId(line?.selectedVariationId??null);
@@ -371,12 +376,14 @@ export function App(){
     }
 
     const ordinarySelections=selectedCustomerOptions(selectedProduct,selections);
+    const mainPoolId=menu?.combos?.find(combo=>combo.comboId===selectedProduct.comboId)?.mainPoolId;
+    const groupedCombo=selectedComboSelections.some(row=>row.optionSelections!==undefined||row.poolId===mainPoolId);
     const comboIntent=selectedComboEnabled
-      ?selectedCustomerComboIntent(selectedProduct,menu,selectedComboSelections)
+      ?selectedCustomerComboIntent(selectedProduct,menu,selectedComboSelections,groupedCombo?selections:undefined)
       :null;
     if(selectedComboEnabled&&!comboIntent){setNotice('套餐資料待同步，暫時未能加入套餐。');return}
 
-    const comboUnitMinor=comboIntent?customerComboPublishedUnitMinor(comboIntent,ordinarySelections):null;
+    const comboUnitMinor=comboIntent?customerComboPublishedUnitMinor(comboIntent,ordinarySelections,mainPoolId):null;
     if(comboIntent&&comboUnitMinor===null){setNotice('套餐價格資料待同步，請稍後再試。');return}
 
     const standaloneUnitMinor=!comboIntent
@@ -395,6 +402,7 @@ export function App(){
       ...(variation?{selectedVariationId:variation.variationId,selectedVariationName:variation.name}:{}),
       selections:ordinarySelections,
       ...(comboIntent?{combo:comboIntent}:{}),
+      ...(existing?.optionSelections!==undefined?{optionSelections:comboIntent?Object.freeze([]):groupedCustomerOptions(selectedProduct,selections)}:{}),
       createdAt:existing?.createdAt??nowIso(),
       ...(selectedNote.trim()?{note:selectedNote.trim()}:{}),
       ...(publishedUnitPriceMinor!==null&&Number.isSafeInteger(publishedUnitPriceMinor)?{publishedUnitPriceMinor}:{}),

@@ -1,0 +1,193 @@
+{
+  "repository": "Pantonyeung/mfk",
+  "branch": "work/MFP-CUSTOMER-COMBINED-HANDOFF-2026-10-06",
+  "mainBaseline": "4ebc70dcc1f1bb74647440e5658d364611fe2c2e",
+  "frozenPr665": "b17d874ee0d4dafa6515c582594cae917ec38aa5",
+  "integrationBasePr668": "ce790390d7683180792f88f77fad2bc96e28b2d1",
+  "threeReviewedSources": [
+    {
+      "owner": "Worker5 UI",
+      "sourceCommit": "7ced1bb050681119668e5e868dca168abbd34551",
+      "integrationCommit": "7ced1bb050681119668e5e868dca168abbd34551",
+      "review": "W1 independent ACCEPT reported by parent; applies to this frozen source only"
+    },
+    {
+      "owner": "Worker3 donor",
+      "sourceCommit": "b15644c922194c2f0284ad251d804ede71e8a763",
+      "integrationCommit": "60012fa88c5783ea857962b7a764b903fb85e306",
+      "review": "W2 independent ACCEPT reported by parent",
+      "artifactBytes": 23916,
+      "artifactSha256": "b91fb39aee50c51f210454af65fed22de58598e226d6912c044b4ba755b5d36e"
+    },
+    {
+      "owner": "Worker4 server projections",
+      "sourceCommit": "c2ac2a82c911df7b3a4d604d600195d9efd75e29",
+      "integrationCommit": "9f39d794e3a57b6f58bec7daf8cb8b96ce5b6a8c",
+      "review": "W2 independent ACCEPT reported by parent",
+      "artifactBytes": 6406,
+      "artifactSha256": "22cb3d2a6e706e1c6072871f4dcadab86a91a1af39b70d49c768f5a57aa1e8d8"
+    }
+  ],
+  "preservedCombinedCandidate": {
+    "commit": "9f39d794e3a57b6f58bec7daf8cb8b96ce5b6a8c",
+    "review": "Combined independent QA not claimed"
+  },
+  "boundedMainControlIncrement": {
+    "commit": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+    "parent": "9f39d794e3a57b6f58bec7daf8cb8b96ce5b6a8c",
+    "files": [
+      "v3customer/src/ordering-screens.tsx",
+      "v3customer/test/customer-child-options.spec.ts"
+    ],
+    "behavior": "Main SINGLE selection uses the existing type rule to replace the previous choice even when published maximum is 2; MULTI behavior is preserved",
+    "review": "W2 final combined ACCEPT for exact b4ae57a8, reported by parent"
+  },
+  "finalCommit": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+  "changedFilesFromPr668": [
+    "v2admin/src/customer-reorder-option-projection.test.ts",
+    "v2admin/worker.ts",
+    "v2customer/src/App.tsx",
+    "v2customer/src/components/product-sheet-ui3.tsx",
+    "v2customer/src/reorder.ts",
+    "v2customer/src/selection.ts",
+    "v2customer/test/customer-donor-options.test.mjs",
+    "v3admin/worker.ts",
+    "v3customer/src/customer-child-options.ts",
+    "v3customer/src/ordering-screens.tsx",
+    "v3customer/test/customer-child-options.checks.mjs",
+    "v3customer/test/customer-child-options.spec.ts"
+  ],
+  "localBundle": {
+    "bytes": 20035,
+    "sha256": "82af52dd539822abe6bac393d31f5ddf3a9901dc041a31c9e12d7f17f1c00f2b",
+    "head": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+    "requiredBase": "ce790390d7683180792f88f77fad2bc96e28b2d1",
+    "gitBundleVerify": "PASS",
+    "published": false,
+    "note": "Local bundle retained; source published as Git commits, no bundle uploaded to GitHub or Library"
+  },
+  "functionalChecks": {
+    "nodeCases": {
+      "passed": 34,
+      "failed": 0,
+      "report": "CUSTOMER_QA_2026-10-06.md"
+    },
+    "unchangedReviewerNineCases": {
+      "passed": 9,
+      "failed": 0,
+      "copiedHarness": "customer-qa/worker2-pr668-functional.mjs",
+      "harnessSha256": "4ccae8e745c41fe99da0972e735a337bbc68933b148b559670fc2254c1768c36",
+      "executedCheckout": "review-customer-options",
+      "executedSourceCommit": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+      "originalHarnessAndLogPreserved": true,
+      "originalLogSha256": "84d0e4a4f94971b70e6be4afe3a4b2438df44c74b2286c5c4e352e1524c4ec36",
+      "printedShaCaveat": "Harness prints hard-coded ce790390; independent git readback verifies executed source b4ae57a8",
+      "editUnitMinor": 3440,
+      "reorderUnitMinor": 3440,
+      "reorderIssues": 0,
+      "report": "CUSTOMER_QA_2026-10-06.md"
+    },
+    "chromeCases": {
+      "passed": 5,
+      "failed": 0,
+      "mainSingleMax2Regression": 1,
+      "actualProducerSavedCartHistoryReorderReload": 2,
+      "existingIntakeReadbackRegressions": 2,
+      "viewports": [
+        "390x844",
+        "1280x900"
+      ],
+      "journeyUnitMinor": 5175,
+      "journeyQuantity": 2,
+      "journeyTotalMinor": 10350,
+      "journeyPostCount": 0,
+      "intakeFixture": "Synthetic port only; existing assertions require exactly one submission identity across reload and same-ID readback",
+      "intakeCopyChanges": "Only Playwright import path and screenshot filenames adapted outside repository; selected existing two cases",
+      "health": "Correct title/route and READY consumer, visible screen, no framework overlay, no page errors, no horizontal overflow; only existing external header artwork intentionally blocked"
+    },
+    "v2CustomerBuildIncludingTsc": "PASS",
+    "v3CustomerTypecheck": "PASS",
+    "v3CustomerBuild": "PASS",
+    "diffCheck": "PASS"
+  },
+  "v3BuildIdentity": {
+    "sourceCommit": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+    "sourceDirty": false,
+    "sourceDigest": "20fb1c5baef9662acfab5915d7eb9c9400e5f5663c3a796aaf142ed739a3e351",
+    "buildId": "9354d186654c3e0e307b904176b5182f7aba5314aefaf06b6cfe919d1e5b5239"
+  },
+  "remainingGaps": [
+    "Formal Store Kernel admission and deployed runtime have not been exercised by these local fixtures",
+    "Existing V3 Jar has no reorder entry or line edit route; journey exercises the actual existing donor reorder helper and persists its result to the existing workspace",
+    "Existing V3 Jar summary does not display nested child option names, although grouped data is retained",
+    "Pre-existing hero-background-main.png resolution warning remains in the V3 build"
+  ],
+  "liveOrderOrPayment": false,
+  "finalCommitScope": "Frozen accepted product source; documentation handoff commit is its descendant and does not modify product code",
+  "independentFinalReview": {
+    "reviewer": "W2",
+    "verdict": "ACCEPT",
+    "sourceCommit": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+    "evidenceOrigin": "Parent finalcombinedQA delegation; no GitHub formal review submission claimed",
+    "rerun": {
+      "functionalChecks": 34,
+      "unchangedNineCases": 9,
+      "chromeCases": 3,
+      "v2v3Types": "PASS",
+      "identityPriceReload": "PASS",
+      "totalMinor": 10350
+    }
+  },
+  "publicationScope": {
+    "ownerInstructionLocalTime": "2026-10-06 06:23 HKT",
+    "instruction": "所有工作上載GitHub，我讓其他worker接手",
+    "mode": "Normal new branch push and stacked Draft PR only",
+    "draftBaseBranch": "work/MFP-CUSTOMER-OPTION-CONTRACT-CORRECTION-2026-10-06",
+    "draftBaseCommit": "ce790390d7683180792f88f77fad2bc96e28b2d1",
+    "noMergeDeployOtaForcePushOrHostingChanges": true
+  },
+  "qaMaterialization": {
+    "nineHarnessBytesUnchanged": true,
+    "otherFixtureCopyChanges": "Repo-relative imports/source paths and artifact output paths only; original fixture assertions retained",
+    "screenshots": [
+      {
+        "path": "customer-qa/customer-integration-mobile.png",
+        "bytes": 98532,
+        "sha256": "2a988caffe3034046fc31d2e04f70fa3e29f64db42e935ae38a149f30490f681",
+        "data": "synthetic fixture"
+      },
+      {
+        "path": "customer-qa/customer-integration-desktop.png",
+        "bytes": 154697,
+        "sha256": "1f274725876994a7eba705f25caa265af1ed96687af1e217e855895375e255a6",
+        "data": "synthetic fixture"
+      },
+      {
+        "path": "customer-qa/customer-integration-mobile-reorder-jar.png",
+        "bytes": 135690,
+        "sha256": "f9fe816a99aa5ea7f0d921207aac059660f64ceb62ebfb6bafd3c711c04c3d0b",
+        "data": "synthetic fixture"
+      },
+      {
+        "path": "customer-qa/customer-integration-desktop-reorder-jar.png",
+        "bytes": 198965,
+        "sha256": "5e4ad3029a4d4b699c02873c945754e91c81b5d8421a58fd5410fb623197eaed",
+        "data": "synthetic fixture"
+      }
+    ],
+    "excluded": [
+      "private assistant notes",
+      "tool traces",
+      "raw assistant conversations",
+      "credentials",
+      "source bundle"
+    ],
+    "publicationFixtureVerification": {
+      "chromeCases": 4,
+      "passed": 4,
+      "failed": 0,
+      "productSourceUnchanged": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+      "savedScreenshotHashesUnchanged": true
+    }
+  }
+}
