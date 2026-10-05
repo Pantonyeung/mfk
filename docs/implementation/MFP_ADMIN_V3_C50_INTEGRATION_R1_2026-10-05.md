@@ -14,6 +14,7 @@ Production source `c50c19aa88a9bdb3874c7513bb7f51493a9beb87` correctly delivered
 - Keep Admin canonical configuration, server Drafts and publication in the existing `AdminSyncStore`.
 - Keep existing Cloudflare service name, custom domain, Durable Object identities, migrations, R2 and secrets.
 - Keep Keeta byte- and behavior-unchanged.
+- Retain the V3 donor's pure POS tender, print-template and isolated linked-test contracts required by the imported UI; they add no runtime authority or persistence.
 
 ## Acceptance gates
 

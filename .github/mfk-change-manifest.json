@@ -9,7 +9,12 @@
     ".github/workflows/deploy-mfk-admin.yml",
     "COMMANDER_CURRENT.md",
     "HANDOFF_CURRENT.md",
+    "contracts/admin-config-sync-v1.ts",
+    "contracts/pos-tender-policy-v1.ts",
+    "contracts/print-template-catalog-v1.ts",
     "docs/implementation/MFP_ADMIN_V3_C50_INTEGRATION_R1_2026-10-05.md",
+    "integrations/v3-linked-client.ts",
+    "integrations/v3-linked-test.ts",
     "v2admin/wrangler.jsonc",
     "v3admin/**"
   ],
