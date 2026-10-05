@@ -690,7 +690,7 @@ function customerPublicSnapshot(active,customerOrders=[],runtimeSellability=[]){
     const link=row(raw),productId=String(link.productId||''),setId=String(link.setId||'');
     if(!productId||!setId)continue;
     const current=linksByProduct.get(productId)||[];
-    current.push({setId});
+    current.push({setId,...(Array.isArray(link.defaultOptionIds)?{defaultOptionIds:[...link.defaultOptionIds]}:{})});
     linksByProduct.set(productId,current);
   }
   const catalogProducts=rows(catalog.products);
@@ -825,7 +825,9 @@ function customerPublicSnapshot(active,customerOrders=[],runtimeSellability=[]){
           name:String(set.name||set.id||'選項'),
           required:set.required===true,
           minSelections:Math.max(0,Number(set.min)||0),
-          maxSelections:Math.max(1,Number(set.max)||1),
+          maxSelections:set.max===0?0:Math.max(1,Number(set.max)||1),
+          ...(set.selection==='SINGLE'||set.selection==='MULTI'?{selection:set.selection}:{}),
+          ...(link.defaultOptionIds!==undefined?{defaultOptionIds:[...link.defaultOptionIds]}:{}),
           options,
         }];
       });

@@ -10,6 +10,14 @@ export interface CustomerCloudSelection{
 
 export type CustomerCloudComboChoiceType='PRODUCT'|'LABEL'|'NONE';
 
+export interface CustomerConfiguredOptionSelection {
+  readonly optionSetId:string;
+  readonly optionIds:readonly string[];
+}
+function copiedOptionSelections(value:readonly CustomerConfiguredOptionSelection[]){
+  return Object.freeze(value.map(row=>Object.freeze({optionSetId:row.optionSetId,optionIds:Object.freeze([...row.optionIds])})));
+}
+
 export interface CustomerCloudComboSelection{
   readonly poolId:string;
   readonly groupId:string;
@@ -19,6 +27,7 @@ export interface CustomerCloudComboSelection{
   readonly choiceLabel:string;
   readonly productId?:string;
   readonly publishedAdjustmentMinor:number;
+  readonly optionSelections?:readonly CustomerConfiguredOptionSelection[];
 }
 
 export interface CustomerCloudComboIntent{
@@ -36,6 +45,7 @@ export interface CustomerCloudCartLine{
   readonly selectedVariationId?:string;
   readonly selectedVariationName?:string;
   readonly selections:readonly CustomerCloudSelection[];
+  readonly optionSelections?:readonly CustomerConfiguredOptionSelection[];
   readonly combo?:CustomerCloudComboIntent;
   readonly note?:string;
   readonly publishedUnitPriceMinor?:number;
@@ -54,6 +64,7 @@ export interface CustomerReorderIntentComboSelection{
   readonly choiceType:CustomerCloudComboChoiceType;
   readonly choiceLabel:string;
   readonly productId?:string;
+  readonly optionSelections?:readonly CustomerConfiguredOptionSelection[];
 }
 
 export interface CustomerReorderIntentCombo{
@@ -69,6 +80,7 @@ export interface CustomerReorderIntentLine{
   readonly selectedVariationId?:string;
   readonly selectedVariationName?:string;
   readonly selections:readonly CustomerReorderIntentSelection[];
+  readonly optionSelections?:readonly CustomerConfiguredOptionSelection[];
   readonly combo?:CustomerReorderIntentCombo;
   readonly note?:string;
 }
@@ -96,6 +108,7 @@ export function customerReorderIntentFromCart(
     productId:line.productId,
     productName:line.productName,
     quantity:line.quantity,
+    ...(line.optionSelections!==undefined?{optionSelections:copiedOptionSelections(line.optionSelections)}:{}),
     ...(line.selectedVariationId?{selectedVariationId:line.selectedVariationId}:{}),
     ...(line.selectedVariationName?{selectedVariationName:line.selectedVariationName}:{}),
     selections:Object.freeze(line.selections.map(selection=>Object.freeze({
@@ -114,6 +127,7 @@ export function customerReorderIntentFromCart(
         choiceType:selection.choiceType,
         choiceLabel:selection.choiceLabel,
         ...(selection.productId?{productId:selection.productId}:{}),
+        ...(selection.optionSelections!==undefined?{optionSelections:copiedOptionSelections(selection.optionSelections)}:{}),
       }))),
     })}:{}),
     ...(line.note?{note:line.note}:{}),
@@ -196,7 +210,7 @@ function selection(value:unknown,index:number):CustomerCloudSelection{
 
 function comboSelection(value:unknown,index:number):CustomerCloudComboSelection{
   const row=object(value,'CUSTOMER_COMBO_SELECTION_INVALID_'+index);
-  onlyKeys(row,['poolId','groupId','subPoolId','choiceId','choiceType','choiceLabel','productId','publishedAdjustmentMinor'],'CUSTOMER_COMBO_SELECTION_UNKNOWN_'+index);
+  onlyKeys(row,['poolId','groupId','subPoolId','choiceId','choiceType','choiceLabel','productId','publishedAdjustmentMinor','optionSelections'],'CUSTOMER_COMBO_SELECTION_UNKNOWN_'+index);
   const choiceType:CustomerCloudComboChoiceType=
     row.choiceType==='PRODUCT'?'PRODUCT':
     row.choiceType==='LABEL'?'LABEL':
@@ -213,7 +227,18 @@ function comboSelection(value:unknown,index:number):CustomerCloudComboSelection{
     choiceLabel:text(row.choiceLabel,'CUSTOMER_COMBO_CHOICE_LABEL_INVALID_'+index,200),
     ...(productId?{productId}:{}),
     publishedAdjustmentMinor:signedMoney(row.publishedAdjustmentMinor,'CUSTOMER_COMBO_ADJUSTMENT_INVALID_'+index),
+    ...(row.optionSelections!==undefined?{optionSelections:configuredOptions(row.optionSelections)}:{}),
   });
+}
+
+function configuredOptions(value:unknown):readonly CustomerConfiguredOptionSelection[]{
+  if(!Array.isArray(value))throw new Error('CUSTOMER_OPTION_SELECTIONS_INVALID');
+  return Object.freeze(value.map(raw=>{
+    const item=object(raw,'CUSTOMER_OPTION_SELECTION_INVALID');
+    if(!Array.isArray(item.optionIds))throw new Error('CUSTOMER_OPTION_IDS_INVALID');
+    return Object.freeze({optionSetId:text(item.optionSetId,'CUSTOMER_OPTION_SET_INVALID',160),
+      optionIds:Object.freeze(item.optionIds.map(id=>text(id,'CUSTOMER_OPTION_ID_INVALID',160)))});
+  }));
 }
 
 function comboIntent(value:unknown,lineIndex:number):CustomerCloudComboIntent{
@@ -241,6 +266,7 @@ function line(value:unknown,index:number):CustomerCloudCartLine{
     ...(variationId?{selectedVariationId:variationId}:{}),
     ...(variationName?{selectedVariationName:variationName}:{}),
     selections:Object.freeze(row.selections.map(selection)),
+    ...(row.optionSelections!==undefined?{optionSelections:configuredOptions(row.optionSelections)}:{}),
     ...(row.combo!==undefined?{combo:comboIntent(row.combo,index)}:{}),
     ...(optionalText(row.note,240)?{note:optionalText(row.note,240)}:{}),
     ...(Number.isSafeInteger(Number(row.publishedUnitPriceMinor))&&Number(row.publishedUnitPriceMinor)>=0?{publishedUnitPriceMinor:Number(row.publishedUnitPriceMinor)}:{}),

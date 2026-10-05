@@ -17,7 +17,7 @@ import {
 import type {JarItem,PaymentMethodId,PreviewProduct} from './preview-data';
 import type {CustomerMenuSnapshot,CustomerProduct,CustomerSelectionState,CustomerComboSelectionState} from './customer-model';
 import {publishedCartLine,publishedMoney,quotePublishedCart,publishedCartRepairs} from './customer-model';
-import {toggleCustomerSelection,toggleCustomerComboSelection} from '../../v2customer/src/selection';
+import {toggleCustomerSelection,toggleCustomerComboSelection,configuredCustomerSelections} from '../../v2customer/src/selection';
 import type {CustomerConsumerController,CustomerConsumerState} from './customer-controller';
 import type {CustomerCartLine} from '../../v2customer/src/product-types';
 
@@ -47,7 +47,7 @@ export function PublishedMenuScreen({menu,onOpenProduct,onBack}:{menu:CustomerMe
 }
 
 export function PublishedProductScreen({product,menu,onBack,onAdd}:{product:CustomerProduct;menu:CustomerMenuSnapshot;onBack:()=>void;onAdd:(line:CustomerCartLine,origin:{left:number;top:number;width:number;height:number})=>void}){
-  const [options,setOptions]=useState<CustomerSelectionState>({});
+  const [options,setOptions]=useState<CustomerSelectionState>(()=>configuredCustomerSelections(product));
   const [comboSelections,setComboSelections]=useState<CustomerComboSelectionState>([]);
   const [withCombo,setWithCombo]=useState(false);
   const [variationId,setVariationId]=useState<string>();

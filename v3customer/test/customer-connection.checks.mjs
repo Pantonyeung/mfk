@@ -69,13 +69,13 @@ test('canonical receipt amount survives a later menu change without being recalc
 });
 test('configured combo choice preserves child IDs and adds each published adjustment once',()=>{
   const comboProduct={...product,comboId:'COMBO-1'};
-  const comboMenu={...menu,products:[comboProduct],combos:[{comboId:'COMBO-1',name:'Published combo',publishedBasePriceMinor:12000,mainPoolId:'MAIN',addonPoolIds:['SNACK']}],comboPools:[
+  const comboMenu={...menu,products:[comboProduct,{productId:'CHILD-P2',categoryId:'C1',name:'Published snack',available:true,publishedUnitPriceMinor:1000,optionGroups:[]}],combos:[{comboId:'COMBO-1',name:'Published combo',publishedBasePriceMinor:12000,mainPoolId:'MAIN',addonPoolIds:['SNACK']}],comboPools:[
     {poolId:'MAIN',name:'Main',kind:'MAIN_COURSE',groups:[{groupId:'MG',name:'Main group',required:true,minSelections:1,maxSelections:1,subPools:[{subPoolId:'MS',name:'Main subpool',publishedAdjustmentMinor:0,choices:[{choiceId:'MC',choiceType:'PRODUCT',productId:'P1',label:'Rice',available:true,publishedAdjustmentMinor:0}]}]}]},
     {poolId:'SNACK',name:'Snack',kind:'ADDON',addonKind:'SNACK',groups:[{groupId:'SG',name:'Snack group',required:true,minSelections:1,maxSelections:1,subPools:[{subPoolId:'SS',name:'Snack subpool',publishedAdjustmentMinor:500,choices:[{choiceId:'SC',choiceType:'PRODUCT',productId:'CHILD-P2',label:'Published snack',available:true,publishedAdjustmentMinor:200}]}]}]},
   ]};
   assert.equal(publishedCartLine(comboProduct,comboMenu,{G1:['O1']},[],true,2,''),null);
   const cartLine=publishedCartLine(comboProduct,comboMenu,{G1:['O1']},[{poolId:'SNACK',groupId:'SG',subPoolId:'SS',choiceId:'SC'}],true,2,'');
-  assert.equal(cartLine.combo.selections[0].productId,'CHILD-P2');assert.equal(cartLine.combo.selections[0].publishedAdjustmentMinor,700);assert.equal(cartLine.publishedUnitPriceMinor,12900);assert.equal(quotePublishedCart([cartLine],comboMenu).totalMinor,25800);
+  assert.equal(cartLine.combo.selections.find(row=>row.poolId==='SNACK').productId,'CHILD-P2');assert.equal(cartLine.combo.selections.find(row=>row.poolId==='SNACK').publishedAdjustmentMinor,700);assert.equal(cartLine.publishedUnitPriceMinor,12900);assert.equal(quotePublishedCart([cartLine],comboMenu).totalMinor,25800);
 });
 test('an unavailable original readback stays uncertain and never retries POST',async()=>{
   let posts=0;const controller=createCustomerConsumerController(port({submitOrder:async()=>{posts++;return {state:'UNKNOWN',message:'Timeout'};},readSubmission:async()=>({state:'NOT_CONNECTED',message:'Readback unavailable'})}),memory());

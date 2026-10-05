@@ -31,7 +31,14 @@ export interface CustomerOptionGroup {
   readonly required:boolean;
   readonly minSelections:number;
   readonly maxSelections:number;
+  readonly selection?:'SINGLE'|'MULTI';
+  readonly defaultOptionIds?:readonly string[];
   readonly options:readonly CustomerOption[];
+}
+
+export interface CustomerConfiguredOptionSelection {
+  readonly optionSetId:string;
+  readonly optionIds:readonly string[];
 }
 
 export interface CustomerVariation {
@@ -126,6 +133,7 @@ export interface CustomerCartComboSelection {
   readonly choiceLabel:string;
   readonly productId?:string;
   readonly publishedAdjustmentMinor:number;
+  readonly optionSelections?:readonly CustomerConfiguredOptionSelection[];
 }
 
 export interface CustomerCartComboIntent {
@@ -143,6 +151,7 @@ export interface CustomerCartLine {
   readonly selectedVariationId?:string;
   readonly selectedVariationName?:string;
   readonly selections:readonly CustomerCartSelection[];
+  readonly optionSelections?:readonly CustomerConfiguredOptionSelection[];
   readonly combo?:CustomerCartComboIntent;
   readonly createdAt:string;
   readonly note?:string;
