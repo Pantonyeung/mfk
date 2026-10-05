@@ -153,7 +153,7 @@ public final class FormalQuoteRoomProducer {
                 .put("optionSelections", new JSONArray(resolved.optionSelections()))
                 .put("comboSelections", new JSONArray(resolved.comboSelections()))
                 .put("materialPriceFacts", materialFacts);
-            final Object rawNote = clientLine.get("note");
+            final Object rawNote = clientLine.opt("note");
             if (rawNote instanceof String) {
                 final String note = ((String) rawNote).trim();
                 if (note.length() > 240) throw failure("FORMAL_QUOTE_NOTE_INVALID");
