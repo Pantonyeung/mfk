@@ -150,8 +150,9 @@ describe('customer cloud local quote adapter',()=>{
     expect(historicalPriceFacts).toEqual([{intentIndex:0,historicalPublishedUnitMinor:4800}]);
 
     const source=readFileSync(new URL('./customer-cloud-intake.ts',import.meta.url),'utf8');
-    expect(source).toContain('customerReorderIntent:customerReorderIntentFromCart(intent.cart)');
-    expect(source).toContain('customerReorderHistoryPriceFacts:customerReorderHistoryPriceFactsFromCart(intent.cart)');
+    const formalProvider=readFileSync(new URL('../../../v3smt/src/customer-formal-provider.ts',import.meta.url),'utf8');
+    expect(source).toContain("if(bridgeRow.bridgeKind==='CUSTOMER')continue");
+    expect(formalProvider).toContain('formalIntent:customerCloudIntentToFormalDraft(intent)');
   });
 
 });
