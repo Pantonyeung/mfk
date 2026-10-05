@@ -16,11 +16,11 @@ The current quote producer already captures resolved selections and the current 
 
 ## Functional evidence
 
-- Pure native resolver vectors: existing ordinary/plain cases plus default, explicit override/empty, required/no-default, SINGLE/MULTI min/max, child identity, service/quantity and captured selections. Final assertion count is recorded in the PR.
+- Pure native resolver vectors: 89 assertions pass across existing ordinary/plain cases plus default, explicit override/empty, required/no-default, SINGLE/MULTI min/max, child identity, service/quantity and captured selections.
 - `FormalComboChildOrderRoomTest`: real synthetic Room quote -> canonical pricing validation -> existing checkout factory/coordinator payment/order commit -> remove option facts/change catalog price -> database close/reopen -> same order identity, money and child selections in both list and detail. Ordinary product options in the same order also survive. Payment amount remains 17,400 minor; combo unit 6,100 with qty2, ordinary unit5,200.
 - `FormalCanonicalOrderReadProducerTest`: 12 tests pass, including immutable nested snapshot/JSON retention, malformed present data and legacy absent facts.
 - Existing scoped Room quote/default/combo tests and native compilation pass.
-- V3 MFP: 75 functional tests pass across ordering domain, combo child options/editor/history, workspace, checkout, selector and deep submission snapshot. Canonical money/options/combo transport case: 1 pass, 15 skipped. TypeScript check and Vite production build pass.
+- V3 MFP: 75 functional tests pass across ordering domain, combo child options/editor/history, workspace, checkout, selector and deep submission snapshot. Canonical money/options/combo transport case: 1 pass, 15 skipped. The final unique validation-message-key rendering fix reran the 9 combo/workspace tests, TypeScript check and Vite production build successfully.
 - Actual Chrome clicks against a disposable synthetic fixture using the real ComboEditor: choose same product in main/addon, main soy and addon default oat, qty2 -> 12,200 minor; save/reopen preserves distinct choices. Explicit empty main selection saves as INCOMPLETE/checkoutReady=false and remains empty on reopen. This is local UI evidence, not a live deployed order.
 
 Initial sandbox temp-directory/process denials were resolved by approved local execution; no source guards or operating-system/security settings were changed. One initial frontend RED was an inconsistent new test fixture (min2/max1); it was corrected to a valid max boundary fixture. The initial entire transport-file run included inherited public-browser guard cases; subsequent transport execution was narrowed to its single relevant history case.

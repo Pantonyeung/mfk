@@ -168,7 +168,7 @@ export function ComboEditor({domain,draft,comboId,line,canDraft,onSave,onClose}:
         </div>;
       })}
     </fieldset>))}<label className="mfp-note">備註<textarea maxLength={200} value={note} onChange={event=>setNote(event.target.value)} placeholder="可留空"/></label></div>
-    <footer><div><small title="LOCAL_PREVIEW_FROM_PUBLISHED_FACTS">餐點預計金額</small><strong>{formatMoney(preview?.previewUnitMinor??null)}</strong>{preview?.issues.map(code=><span key={code}>{code}</span>)}</div>
+    <footer><div><small title="LOCAL_PREVIEW_FROM_PUBLISHED_FACTS">餐點預計金額</small><strong>{formatMoney(preview?.previewUnitMinor??null)}</strong>{preview?.issues.map((code,index)=><span key={`${code}:${index}`}>{code}</span>)}</div>
       <button type="button" disabled={!canDraft||!preview} onClick={()=>onSave(input)}>{line?'儲存修改':preview?.state==='READY'?'加入本單':'加入本單 · 選項未齊'}</button>
     </footer>
   </section>;
