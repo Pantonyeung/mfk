@@ -11,6 +11,11 @@ function environment():NativeSecurityEnvironment{return{
   listenWindow:listener=>{window.addEventListener('message',listener);return()=>window.removeEventListener('message',listener);},
   randomUUID:()=>crypto.randomUUID(),setTimer:(callback,ms)=>window.setTimeout(callback,ms),clearTimer:timer=>window.clearTimeout(timer as number),
 };}
+const APP_ORIGIN='https://appassets.androidplatform.net';
+const NATIVE_SECURITY_PATHS=new Set(['/runtime/index.html','/baseline/index.html']);
+function trustedNativeSecuritySurface(url:URL,bridge:MfpNativeBridge|undefined){
+  return mfpRuntimeMode(url)==='ANDROID_RUNTIME'||Boolean(bridge)&&url.origin===APP_ORIGIN&&NATIVE_SECURITY_PATHS.has(url.pathname);
+}
 function row(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('MFP_SECURITY_RESPONSE_INVALID');return value as Record<string,unknown>;}
 function rejectPrivate(value:unknown){
   if(Array.isArray(value)){value.forEach(rejectPrivate);return;}
@@ -27,8 +32,9 @@ function session(value:unknown):MfpStaffSession{
 export function createMfpNativeSecurityAuthority(override?:Partial<NativeSecurityEnvironment>,timeoutMs=25000):MfpSecurityAuthority{
   const env={...environment(),...override};let device:MfpDeviceIdentity|undefined;
   const request=(type:string,identity:MfpDeviceIdentity,extra:Record<string,unknown>={}):Promise<Record<string,unknown>>=>{
-    if(mfpRuntimeMode(env.currentUrl())!=='ANDROID_RUNTIME')return Promise.reject(new Error('MFP_SECURITY_NATIVE_REQUIRED'));
-    const bridge=env.bridge();if(!bridge)return Promise.reject(new Error('MFP_NATIVE_BRIDGE_UNAVAILABLE'));
+    const bridge=env.bridge();
+    if(!trustedNativeSecuritySurface(env.currentUrl(),bridge))return Promise.reject(new Error('MFP_SECURITY_NATIVE_REQUIRED'));
+    if(!bridge)return Promise.reject(new Error('MFP_NATIVE_BRIDGE_UNAVAILABLE'));
     const requestId='mfp-security-'+env.randomUUID();
     return new Promise((resolve,reject)=>{
       let settled=false,timer:unknown;
