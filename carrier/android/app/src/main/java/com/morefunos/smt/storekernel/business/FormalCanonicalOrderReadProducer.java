@@ -330,6 +330,9 @@ public final class FormalCanonicalOrderReadProducer {
             }
 
             final JSONObject sourceIdentity = optionalObject(state, "sourceIdentity");
+            if (state.has("normalizedIntent") && state.isNull("normalizedIntent")) {
+                throw invalid("MFP_ORDER_READBACK_INVALID");
+            }
             final Map<String, PersistedIntentLine> persistedIntent = persistedIntentLines(
                 optionalObject(state, "normalizedIntent")
             );
@@ -399,6 +402,7 @@ public final class FormalCanonicalOrderReadProducer {
             throw invalid("MFP_ORDER_READBACK_INVALID");
         }
         final JSONArray lines = requiredArray(intent, "lines");
+        if (lines.length() == 0) throw invalid("MFP_ORDER_READBACK_INVALID");
         final Map<String, PersistedIntentLine> output = new LinkedHashMap<>();
         for (int index = 0; index < lines.length(); index++) {
             final JSONObject line = lines.optJSONObject(index);
@@ -517,6 +521,9 @@ public final class FormalCanonicalOrderReadProducer {
                 retainedOptions,
                 persisted == null ? null : persisted.comboSelections()
             ));
+        }
+        if (!persistedIntent.isEmpty() && !lineIds.equals(persistedIntent.keySet())) {
+            throw invalid("MFP_ORDER_READBACK_INVALID");
         }
         return output;
     }

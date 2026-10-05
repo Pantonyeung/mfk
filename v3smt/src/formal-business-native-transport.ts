@@ -172,7 +172,9 @@ export function createMfpCanonicalOrderNativeAuthority(
           return null;
         }
         if(!value.order||typeof value.order!=='object'||Array.isArray(value.order))throw new Error('MFP_ORDER_READBACK_INVALID');
-        return validateMfpCanonicalOrder(structuredClone(value.order) as unknown as MfpCanonicalOrder);
+        const order=validateMfpCanonicalOrder(structuredClone(value.order) as unknown as MfpCanonicalOrder);
+        if(order.orderId!==orderId)throw new Error('MFP_ORDER_READBACK_INVALID');
+        return order;
       },
     ),
   });
