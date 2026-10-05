@@ -1,7 +1,8 @@
+import type {MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
 import {
-  validateMfkAdminConfigEnvelope,
-  type MfkAdminConfigEnvelope,
-} from '../../contracts/admin-config-sync-v1.ts';
+  validateMfkAdminBrowserActiveReadback,
+  type MfkAdminBrowserActiveReadback,
+} from '../../contracts/admin-browser-active-readback-v1.ts';
 
 function apiBase(){
   return (import.meta.env.VITE_MFK_ADMIN_API_BASE as string|undefined)?.replace(/\/$/,'')??'';
@@ -18,7 +19,7 @@ export function v3AdminCanonicalActiveRequestUrl(storeId:string){
 export async function readV3CanonicalAdminActive(input:{
   readonly storeId:string;
   readonly sessionToken:string;
-}):Promise<MfkAdminConfigEnvelope>{
+}):Promise<MfkAdminBrowserActiveReadback>{
   if(!input.sessionToken)throw new Error('V3_ADMIN_SESSION_REQUIRED');
   const response=await fetch(v3AdminCanonicalActiveRequestUrl(input.storeId),{
     method:'GET',
@@ -35,12 +36,12 @@ export async function readV3CanonicalAdminActive(input:{
   const snapshot=source.snapshot&&typeof source.snapshot==='object'&&!Array.isArray(source.snapshot)?source.snapshot as Record<string,unknown>:{};
   if(typeof source.revision!=='number')throw new Error('V3_ADMIN_CANONICAL_REVISION_INVALID');
   if([source,snapshot].some(row=>row.preview===true||row.previewMode===true||row.source==='PREVIEW'||row.source==='preview'||Object.hasOwn(row,'draftId')||Object.hasOwn(row,'workingSnapshot')))throw new Error('V3_ADMIN_CANONICAL_PREVIEW_OR_DRAFT_REJECTED');
-  const envelope=validateMfkAdminConfigEnvelope(body);
-  if(envelope.storeId!==input.storeId)throw new Error('V3_ADMIN_CANONICAL_STORE_MISMATCH');
-  return envelope;
+  const readback=validateMfkAdminBrowserActiveReadback(body);
+  if(readback.storeId!==input.storeId)throw new Error('V3_ADMIN_CANONICAL_STORE_MISMATCH');
+  return readback;
 }
 
-export function summarizeV3Canonical(envelope:MfkAdminConfigEnvelope){
+export function summarizeV3Canonical(envelope:MfkAdminConfigEnvelope|MfkAdminBrowserActiveReadback){
   const catalog=envelope.snapshot.catalog&&typeof envelope.snapshot.catalog==='object'&&!Array.isArray(envelope.snapshot.catalog)
     ?envelope.snapshot.catalog as Record<string,unknown>
     :{};
