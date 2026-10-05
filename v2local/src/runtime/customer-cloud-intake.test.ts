@@ -107,15 +107,14 @@ describe('customer cloud local quote adapter',()=>{
   });
 
 
-  it('requires the Customer published menu revision and stages a matching own-channel order for operator review',()=>{
+  it('leaves first-party Customer rows for formal Store Kernel admission without a legacy writer or fixed polling',()=>{
     const source=readFileSync(new URL('./customer-cloud-intake.ts',import.meta.url),'utf8');
-    expect(source).toContain("const {envelope,catalog}=activeCatalog()");
-    expect(source).toContain("CUSTOMER_MENU_REVISION_CHANGED");
-    expect(source).toContain("String(intent.menuRevision)!==String(envelope.revision)");
-    expect(source).toContain("initialFulfillmentLabel:'待處理'");
-    expect(source).toContain("CUSTOMER_PAYMENT_EVIDENCE_REQUIRED");
-    expect(source).toContain("customerName:intent.checkout.name");
-    expect(source).toContain("sourceLabel:'自家 App'");
+    expect(source).toContain("bridgeRow.bridgeKind==='SMM_STAFF'");
+    expect(source).toContain('const ticket=smmBridgeTicket(intent)');
+    expect(source).toContain('First-party Customer rows are intentionally left pending here');
+    expect(source).toContain('EXTERNAL_CUSTOMER_ORDER_ADMIT');
+    expect(source).not.toContain('localRuntime.createOrder({');
+    expect(source).not.toContain('window.setInterval');
   });
 
 

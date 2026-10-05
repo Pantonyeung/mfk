@@ -336,7 +336,6 @@ async function reconcileOrders(){
   const body=await getJson('/api/customer/smt/orders/pending');
   const orders=Array.isArray(body.orders)?body.orders:[];
   if(!orders.length)return;
-  const {envelope,catalog}=activeCatalog();
   for(const raw of orders){
     const bridgeRow=raw as Record<string,unknown>;
     if(bridgeRow.bridgeKind==='SMM_STAFF'){
@@ -365,64 +364,11 @@ async function reconcileOrders(){
       }
       continue;
     }
-    try{
-      if(String(intent.menuRevision)!==String(envelope.revision))throw new Error('CUSTOMER_MENU_REVISION_CHANGED');
-      const comboData=projectSyncedCombos(envelope);
-      const priced=priceCustomerCart(intent.cart,catalog.products,comboData.combos,comboData.pools);
-      const publishedTotal=intent.cart.reduce((sum,line)=>sum+(Number.isSafeInteger(Number(line.publishedUnitPriceMinor))?Number(line.publishedUnitPriceMinor)*line.quantity:0),0);
-      const hasPublishedTotal=intent.cart.every(line=>Number.isSafeInteger(Number(line.publishedUnitPriceMinor))&&Number(line.publishedUnitPriceMinor)>=0);
-      if(hasPublishedTotal&&publishedTotal!==priced.totalMinor)throw new Error('CUSTOMER_MENU_PRICE_CHANGED');
-      const providerRef='CUSTOMER:'+intent.submissionId;
-      const existing=localRuntime.orders().find(order=>order.providerRef===providerRef);
-      if(!existing){
-        assertCapacityChannelAdmission({
-          channel:'FIRST_PARTY',
-          items:priced.items,
-          orderEvents:capacityEventsFromRuntime(),
-        });
-      }
-      if(intent.checkout.paymentMethod==='ELECTRONIC'&&!intent.checkout.paymentEvidenceRef){
-        throw new Error('CUSTOMER_PAYMENT_EVIDENCE_REQUIRED');
-      }
-      const order=localRuntime.createOrder({
-        items:priced.items,
-        totalMinor:priced.totalMinor,
-        paymentLabel:intent.checkout.paymentMethod==='ELECTRONIC'
-          ?((String(intent.checkout.paymentChannelLabel||'').trim()||'電子支付')+'（待核對）')
-          :'到店付款',
-        sourceLabel:'自家 App',
-        providerRef,
-        ...(intent.checkout.paymentMethod==='ELECTRONIC'&&intent.checkout.paymentEvidenceRef?{paymentEvidenceRef:intent.checkout.paymentEvidenceRef,paymentVerificationState:'PENDING' as const}:{}),
-        ...(intent.checkout.name?{customerName:intent.checkout.name}:{}),
-        customerPhone:intent.checkout.phone,
-        customerReorderIntent:customerReorderIntentFromCart(intent.cart),
-        customerReorderHistoryPriceFacts:customerReorderHistoryPriceFactsFromCart(intent.cart),
-        initialFulfillmentLabel:'待處理',
-      });
-      window.dispatchEvent(new CustomEvent('mfk-customer-order-intake',{detail:{
-        canonicalOrderId:order.id,
-        display:order.display,
-        sourceLabel:'自家 App',
-        submissionId:intent.submissionId,
-      }}));
-      await postJson('/api/customer/smt/orders/ack',{
-        submissionId:intent.submissionId,
-        idempotencyKey:intent.idempotencyKey,
-        state:'CONFIRMED',
-        canonicalOrderId:order.id,
-        canonicalDisplay:order.display,
-        committedAt:order.createdAt,
-        totalMinor:order.totalMinor,
-      });
-    }catch(error){
-      await postJson('/api/customer/smt/orders/ack',{
-        submissionId:intent.submissionId,
-        idempotencyKey:intent.idempotencyKey,
-        state:'REJECTED',
-        code:error instanceof Error?error.message:'CUSTOMER_ORDER_REJECTED',
-        message:'店舖未能接受此訂單，請重新確認購物籃',
-      }).catch(()=>{});
-    }
+    // First-party Customer rows are intentionally left pending here. The production
+    // V3 external adapter submits EXTERNAL_CUSTOMER_ORDER_ADMIT to the native Store
+    // Kernel, which owns canonical identity, money and persistence. This legacy
+    // compatibility bridge must never create or ACK a first-party Customer Order.
+    continue;
   }
 }
 
@@ -463,7 +409,6 @@ export async function reconcileCustomerCloudBridge(){
 }
 
 let installed=false;
-let fallbackTimer:number|undefined;
 export function installCustomerCloudBridge(){
   if(installed||typeof window==='undefined')return;
   installed=true;
@@ -475,8 +420,5 @@ export function installCustomerCloudBridge(){
   window.addEventListener('online',reconcile);
   window.addEventListener('focus',reconcile);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reconcile();});
-  fallbackTimer=window.setInterval(()=>{
-    if(document.visibilityState==='visible'&&navigator.onLine)reconcile();
-  },5000);
   window.setTimeout(reconcile,0);
 }
