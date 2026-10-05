@@ -1,0 +1,1 @@
+// CI bridge: execute canonical v3admin Device Bootstrap server acceptance under the existing V3 source runner without widening TypeScript scope.\nimport '../../v3admin/src/device-bootstrap.test.ts';\n
