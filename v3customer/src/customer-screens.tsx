@@ -3,12 +3,33 @@ import {CUSTOMER_V3_ASSETS as A} from './assets';
 import {AppDialog} from './dialog';
 import {DEFAULT_PAYMENT_METHOD_ID,PREVIEW_FEATURED_CAMPAIGN,PREVIEW_NOTIFICATIONS,PREVIEW_ORDERS,PREVIEW_PICKUP_CODE,PREVIEW_PRODUCTS,previewPaymentMethod} from './preview-data';
 import type {JarItem,PaymentMethodId} from './preview-data';
+import type {CustomerReadModelSnapshot,CustomerStoreContext} from '../../v2customer/src/product-types';
 
 const BackTitle=({title,onBack}:Readonly<{title:string;onBack:()=>void}>)=><div className="screen-title">
   <button type="button" onClick={onBack} aria-label="返回">‹</button><span><h1>{title}</h1></span>
 </div>;
 
-export function StoreStatusSheet({onClose}:Readonly<{onClose:()=>void}>){
+export function PublishedOrdersScreen({snapshot,onBack,onDetail,onRefresh}:{snapshot:CustomerReadModelSnapshot;onBack:()=>void;onDetail:(id:string)=>void;onRefresh:()=>void}){
+  const [filter,setFilter]=useState<'active'|'completed'|'all'>('active');
+  const orders=[...snapshot.activeOrders.map(row=>({id:row.orderId,display:row.displayCode,summary:row.itemSummary,amount:row.amountLabel,pickup:row.pickupCode,status:row.stage,time:row.observedAt,active:true})),...snapshot.history.map(row=>({id:row.orderId,display:row.displayCode,summary:row.itemSummary,amount:row.amountLabel,pickup:row.pickupCode,status:'COMPLETED',time:row.completedAt,active:false}))].filter(row=>filter==='all'||(filter==='active'?row.active:!row.active));
+  return <section className="app-screen orders-screen"><BackTitle title="訂單" onBack={onBack}/><div className="orders-brand-card"><div><small>每一餐都記得</small><h2>美味旅程</h2><p>顯示門店回覆的訂單資料。</p></div><img src={A.femaleHeroR2} alt=""/></div><div className="segmented" role="group" aria-label="訂單篩選">{(['active','completed','all'] as const).map(value=><button key={value} type="button" className={filter===value?'selected':''} onClick={()=>setFilter(value)}>{value==='active'?'進行中':value==='completed'?'已完成':'全部'}</button>)}</div><button className="refresh-status" type="button" onClick={onRefresh}>更新訂單</button><div className="order-list">{orders.map(row=><article key={row.id}><div className="order-meta"><span className={row.active?'active':'complete'}>{row.status}</span><time>{row.time}</time></div><div className="order-food"><span><b>{row.summary}</b></span><strong>{row.amount}</strong></div><div className="order-identifiers"><div><small>取餐碼</small><b>{row.pickup}</b></div><div><small>訂單顯示編號</small><b>{row.display}</b></div></div><div className="order-actions"><button type="button" onClick={()=>onDetail(row.id)}>查看詳情</button></div></article>)}</div>{!orders.length&&<div className="empty-state" role="status"><h2>暫時沒有門店回覆的訂單資料</h2></div>}</section>;
+}
+
+export function PublishedOrderDetailScreen({snapshot,orderId,onBack,onRefresh}:{snapshot:CustomerReadModelSnapshot;orderId:string|null;onBack:()=>void;onRefresh:()=>void}){
+  const order=snapshot.activeOrders.find(row=>row.orderId===orderId);
+  const history=snapshot.history.find(row=>row.orderId===orderId);
+  const details=order??history;
+  return <section className="app-screen order-detail-screen"><BackTitle title="訂單詳情" onBack={onBack}/>{details?<><div className="pickup-code large"><small>取餐碼</small><b>{details.pickupCode}</b><span>訂單顯示編號 {details.displayCode}</span></div><div className="timeline">{order?.timeline.map((item,index)=><div className="done" key={`${item.at}:${index}`}><i>✓</i><span><b>{item.label}</b></span><time>{item.at}</time></div>)}</div><article className="detail-food"><span><b>{details.itemSummary}</b>{history?.historicalLines.map((line,index)=><small key={index}>{line.name} × {line.quantity}　{line.detail}　{line.historicalLineTotalLabel}</small>)}</span><strong>{details.amountLabel}</strong></article>{order?.paymentStatusLabel&&<div className="status-note"><b>{order.paymentStatusLabel}</b></div>}</>:<p role="status">暫時未能讀取這張訂單，請更新原本資料。</p>}<button className="refresh-status" type="button" onClick={onRefresh}>更新狀態</button></section>;
+}
+
+export function PublishedSearchScreen({snapshot,onBack,onOpenProduct}:{snapshot:CustomerReadModelSnapshot;onBack:()=>void;onOpenProduct:(id:string)=>void}){
+  const [query,setQuery]=useState('');
+  const results=snapshot.menu?.products.filter(row=>(row.name+row.description).includes(query.trim()))??[];
+  return <section className="app-screen search-screen"><BackTitle title="搜尋" onBack={onBack}/><label className="search-field"><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="搜尋餐點…"/><button type="button" aria-label="清除搜尋" onClick={()=>setQuery('')}>×</button></label><div className="search-results">{results.map(row=><button type="button" key={row.productId} disabled={!row.available} onClick={()=>onOpenProduct(row.productId)}>{row.imageUrl&&<img src={row.imageUrl} alt={row.imageAlt??''}/>}<span><b>{row.name}</b><small>{row.description}</small><strong>{row.displayPriceLabel}</strong></span><i>›</i></button>)}</div>{!results.length&&<div className="empty-state"><h2>找不到餐點</h2></div>}</section>;
+}
+
+export function StoreStatusSheet({onClose,store}:Readonly<{onClose:()=>void;store?:CustomerStoreContext}>){
+  if(store)return <div className="sheet-backdrop" role="presentation" onClick={onClose}><section className="store-sheet" role="dialog" aria-modal="true" aria-labelledby="store-sheet-title" onClick={event=>event.stopPropagation()}><button className="sheet-close" type="button" onClick={onClose} aria-label="關閉">×</button><span className="live-status">{store.channelAvailable?'線上接單資料已連接':'線上接單暫停'}</span><h2 id="store-sheet-title">{store.storeName}</h2><div className="pickup-estimate">{store.etaLabel}</div><p>{store.notice}</p><button className="primary-button" type="button" onClick={onClose}>知道了</button></section></div>;
   return <div className="sheet-backdrop" role="presentation" onClick={onClose}>
     <section className="store-sheet" role="dialog" aria-modal="true" aria-labelledby="store-sheet-title" onClick={event=>event.stopPropagation()}>
       <button className="sheet-close" type="button" onClick={onClose} aria-label="關閉">×</button>
