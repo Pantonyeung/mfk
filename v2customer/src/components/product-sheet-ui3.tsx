@@ -87,8 +87,9 @@ export function ProductSheet({
 
   const ordinarySelections=selectedCustomerOptions(product,selections);
   const ordinaryPriceFactsReady=ordinarySelections.every(selection=>selection.publishedAdjustmentMinor!==undefined&&Number.isSafeInteger(Number(selection.publishedAdjustmentMinor)));
-  const comboIntent=comboEnabled?selectedCustomerComboIntent(product,menu,comboSelections):null;
-  const comboUnitMinor=comboIntent&&ordinaryPriceFactsReady?customerComboPublishedUnitMinor(comboIntent,ordinarySelections):null;
+  const groupedCombo=comboSelections.some(row=>row.optionSelections!==undefined||row.poolId===combo?.mainPoolId);
+  const comboIntent=comboEnabled?selectedCustomerComboIntent(product,menu,comboSelections,groupedCombo?selections:undefined):null;
+  const comboUnitMinor=comboIntent&&ordinaryPriceFactsReady?customerComboPublishedUnitMinor(comboIntent,ordinarySelections,combo?.mainPoolId):null;
   const standaloneUnitMinor=!comboEnabled&&ordinaryPriceFactsReady
     ?customerStandalonePublishedUnitMinor(product,ordinarySelections)
     :null;

@@ -300,7 +300,9 @@ export function selectedCustomerComboIntent(
         let optionSelections:readonly CustomerConfiguredOptionSelection[]|undefined;
         if(choice.choiceType==='PRODUCT'){
           const child=menu.products.find(row=>row.productId===choice.productId&&row.available);if(!child)return null;
-          const supplied=draft?.optionSelections??(main&&mainOptions!==undefined?groupedCustomerOptions(product,configuredCustomerSelections(product,mainOptions)):undefined);
+          const supplied=main&&mainOptions!==undefined
+            ?groupedCustomerOptions(product,configuredCustomerSelections(product,mainOptions))
+            :draft?.optionSelections;
           const facts=configuredCustomerOptionFacts(child,supplied);if(!facts)return null;
           optionSelections=facts.optionSelections;adjustment+=facts.adjustmentMinor;
         }else if(draft?.optionSelections!==undefined){
@@ -357,7 +359,7 @@ export function selectedCustomerComboIntent(
 }
 
 export function restoreCustomerComboSelectionState(
-  intent:CustomerCartComboIntent|undefined,
+  intent:{readonly selections:CustomerComboSelectionState}|undefined,
 ):CustomerComboSelectionState{
   if(!intent)return Object.freeze([]);
   return Object.freeze(intent.selections.map(selection=>Object.freeze({
@@ -399,7 +401,12 @@ export function customerComboPublishedUnitMinor(
     if(!Number.isSafeInteger(adjustment))return null;
     unitMinor+=adjustment;
   }
-  for(const selection of mainPoolId&&intent.selections.some(row=>row.poolId===mainPoolId)?[]:ordinarySelections){
+  // The grouped builder includes the main child and its option adjustments.
+  // Legacy addon-only intents omit grouped fields and still use flat main options.
+  const includesMainOptions=mainPoolId!==undefined
+    ?intent.selections.some(row=>row.poolId===mainPoolId)
+    :intent.selections.some(row=>row.optionSelections!==undefined);
+  for(const selection of includesMainOptions?[]:ordinarySelections){
     if(selection.publishedAdjustmentMinor===undefined)return null;
     const adjustment=Number(selection.publishedAdjustmentMinor);
     if(!Number.isSafeInteger(adjustment))return null;

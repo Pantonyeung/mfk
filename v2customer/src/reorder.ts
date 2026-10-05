@@ -1,11 +1,12 @@
 import {
   customerComboPublishedUnitMinor,
   customerStandalonePublishedUnitMinor,
+  configuredCustomerOptionFacts,
+  restoreCustomerComboSelectionState,
   selectedCustomerComboIntent,
   selectedCustomerOptions,
   validateCustomerComboSelection,
   validateCustomerSelections,
-  type CustomerComboDraftSelection,
 } from './selection';
 import type {
   CustomerCartLine,
@@ -39,6 +40,14 @@ const currentOrdinarySelections=(
   }
   const state:Record<string,readonly string[]>={};
   const missing:string[]=[];
+  const mainPoolId=menu.combos?.find(combo=>combo.comboId===line.combo?.comboId)?.mainPoolId;
+  const main=line.combo?.selections.find(selection=>selection.poolId===mainPoolId);
+  const supplied=main?.optionSelections??(!line.combo?line.optionSelections:undefined);
+  if(supplied!==undefined){
+    const facts=configuredCustomerOptionFacts(product,supplied);
+    if(facts)return {product,state:facts.state,missing,optionSelections:line.combo?Object.freeze([]):facts.optionSelections};
+    return {product,state:Object.freeze(state),missing:['目前選項已更新，請重新確認。'],optionSelections:line.optionSelections};
+  }
   for(const old of line.selections){
     const group=product.optionGroups.find(item=>item.optionGroupId===old.optionGroupId);
     const option=group?.options.find(item=>item.optionId===old.optionId&&item.available);
@@ -93,13 +102,7 @@ export function buildCurrentReorderCart(
       if(!product||product.comboId!==oldLine.combo.comboId){
         lineIssues.push('舊套餐綁定已更新');
       }else{
-        const comboState:CustomerComboDraftSelection[]=oldLine.combo.selections.map(selection=>Object.freeze({
-          poolId:selection.poolId,
-          groupId:selection.groupId,
-          subPoolId:selection.subPoolId,
-          choiceId:selection.choiceId,
-        }));
-        const frozenComboState=Object.freeze(comboState);
+        const frozenComboState=restoreCustomerComboSelectionState(oldLine.combo);
         const validation=validateCustomerComboSelection(product,menu,frozenComboState);
         if(!validation.ok){
           lineIssues.push(...validation.issues);
@@ -113,7 +116,7 @@ export function buildCurrentReorderCart(
     let currentUnitMinor:number|null=null;
     if(product&&product.available&&lineIssues.length===0){
       currentUnitMinor=combo
-        ?customerComboPublishedUnitMinor(combo,selections)
+        ?customerComboPublishedUnitMinor(combo,selections,menu.combos?.find(item=>item.comboId===combo.comboId)?.mainPoolId)
         :customerStandalonePublishedUnitMinor(product,selections);
       if(currentUnitMinor===null)lineIssues.push('目前價格資料未完整');
     }else if(product&&!product.available){
@@ -146,7 +149,7 @@ export function buildCurrentReorderCart(
         :oldLine.selectedVariationId
           ?{selectedVariationId:oldLine.selectedVariationId,selectedVariationName:oldLine.selectedVariationName}
           :{}),
-      selections:selections.length
+      selections:ordinary.optionSelections!==undefined||selections.length
         ?selections
         :Object.freeze(oldLine.selections.map(selection=>Object.freeze({
           optionGroupId:selection.optionGroupId,
@@ -154,6 +157,7 @@ export function buildCurrentReorderCart(
           optionName:selection.optionName,
         }))),
       ...(combo?{combo}:{}),
+      ...(ordinary.optionSelections!==undefined?{optionSelections:ordinary.optionSelections}:{}),
       createdAt:now(),
       ...(oldLine.note?{note:oldLine.note}:{}),
       ...(attention?{attention}:{}),
