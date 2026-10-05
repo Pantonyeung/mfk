@@ -98,7 +98,8 @@ final class FormalExternalCustomerOrderAdmitHandler implements FormalBusinessCom
                     command.requestFingerprint
                 );
             return pricing.validate(pricingCommand);
-        }).thenCombine(securityFuture, CustomerPrepared::new)
+        }).thenCombine(securityFuture, (price, securitySnapshot) ->
+            new CustomerPrepared(securitySnapshot, price))
           .thenCombine(dayFuture, (partial, day) -> new Prepared(partial.security(), partial.pricing(), day))
           .thenApply(prepared -> {
               final long deadline = Math.min(
