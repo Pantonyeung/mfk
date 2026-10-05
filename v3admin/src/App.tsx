@@ -13,10 +13,10 @@ import {
   type RememberedV3AdminDevice,
   type V3AdminSession,
 } from './auth.ts';
-import {readV3CanonicalAdminActive,summarizeV3Canonical,v3AdminCanonicalQueryKey} from './canonical.ts';
+import {canonicalPresentationAllowed,readV3CanonicalAdminActive,summarizeV3Canonical,v3AdminCanonicalQueryKey} from './canonical.ts';
 import {
   readServingRelease,
-  releaseVerificationMatches,
+  runtimeIdentityMatches,
   V3_CLIENT_RELEASE,
   V3_RELEASE_REFETCH_INTERVAL_MS,
 } from './release.ts';
@@ -203,7 +203,13 @@ export function V3AdminApp(){
     retry:1,
   });
 
-  const releaseMatch=uiPreview?true:releaseVerificationMatches(V3_CLIENT_RELEASE,servingRelease.data,servingRelease.isSuccess&&!servingRelease.isFetching&&!servingRelease.isRefetchError&&!servingRelease.isPaused);
+  const releaseMatch=uiPreview?true:runtimeIdentityMatches(
+    V3_CLIENT_RELEASE,
+    servingRelease.data,
+    servingRelease.isSuccess&&!servingRelease.isFetching&&!servingRelease.isRefetchError&&!servingRelease.isPaused,
+    health.data?.sourceSha,
+    health.isSuccess&&!health.isFetching&&!health.isRefetchError&&!health.isPaused,
+  );
   const summary=canonical.data?summarizeV3Canonical(canonical.data):null;
   const releaseStatus=<ReleaseStatus match={releaseMatch} pending={servingRelease.isPending} error={servingRelease.isError} servingId={servingRelease.data?.releaseId}/>;
 
@@ -259,6 +265,15 @@ export function V3AdminApp(){
     <section className="v3-login-card"><div><small>MoreFun</small><h2>準備店舖管理系統</h2><p>確認完成前唔會顯示舊 menu 或快取資料。</p></div></section>
   </main>;
 
+  if(releaseMatch!==true)return <main className="v3-auth-shell" aria-busy={servingRelease.isPending||health.isPending}>
+    <header className="v3-auth-head"><div><small>MFK Admin V3</small><h1>正在確認最新介面</h1><p>Client、Worker 同發佈版本未完全一致前，系統唔會顯示 menu、價格或舊快取資料。</p></div></header>
+    {releaseStatus}
+    <section className="v3-login-card">
+      <div><small>Freshness Gate</small><h2>{releaseMatch===false?'版本不一致':'正在向伺服器確認'}</h2><p>{releaseMatch===false?'請載入最新版本後再繼續。':'確認時間通常好短；期間只顯示品牌載入畫面。'}</p></div>
+      {releaseMatch===null&&!servingRelease.isPending&&!health.isPending?<button className="v3-primary" type="button" onClick={()=>{void servingRelease.refetch();void health.refetch();}}>重新確認</button>:null}
+    </section>
+  </main>;
+
   if(!session)return <main className="v3-auth-shell">
     <header className="v3-auth-head"><div><small>V3 實質驗收 · 正式資料來源</small><h1>MFK Admin V3</h1><p>先確認版本，再登入目前站點嘅正式雲端資料。瀏覽器唔會保存正式伺服器資料作為真相。</p></div><button type="button" onClick={()=>setDiagnosticsOpen(!diagnosticsOpen)}>{diagnosticsOpen?'收起系統資訊':'系統資訊'}</button></header>
     {releaseStatus}
@@ -288,23 +303,14 @@ export function V3AdminApp(){
   />;
 
   const canonicalState=canonical.data?(canonical.isRefetchError?'stale':canonical.isFetching?'refreshing':'fresh'):canonical.isError?'error':'pending';
-  const shellReleaseStatus=<>
-    {releaseStatus}
-    {releaseMatch!==true?<div className="v3-warning v3-release-warning" role="alert">目前 Client Release 未確認一致。請先載入最新版本；唔應以舊 Client 判斷正式資料。</div>:null}
-  </>;
-  if(!scope||!canonical.data){
-    return <AdminShell
-      storeId={scope?.storeId??''}
-      displayName={session.displayName}
-      releaseStatus={shellReleaseStatus}
-      canonicalState={canonicalState}
-      canonicalSnapshot={canonical.data?.snapshot}
-      onRefresh={()=>void canonical.refetch()}
-      onDiagnostics={()=>setDiagnosticsOpen(!diagnosticsOpen)}
-      onSignOut={()=>void signOut()}
-    >
-      {diagnosticsOpen?<Diagnostics backendSha={health.data?.sourceSha} summary={summary}/>:null}
-    </AdminShell>;
+  const shellReleaseStatus=releaseStatus;
+  if(!scope||!canonical.data||!canonicalPresentationAllowed({hasData:true,isFetching:canonical.isFetching,isError:canonical.isError,isRefetchError:canonical.isRefetchError})){
+    const failed=canonical.isError||canonical.isRefetchError;
+    return <main className="v3-auth-shell" aria-busy={!failed}>
+      <header className="v3-auth-head"><div><small>MFK Admin V3</small><h1>{failed?'未能確認最新 menu':'正在載入最新 menu'}</h1><p>正式 menu、分類、產品同價格未完成 fresh read 前，系統唔會展示任何舊資料。</p></div><button type="button" onClick={()=>void signOut()}>登出</button></header>
+      {shellReleaseStatus}
+      <section className="v3-login-card"><div><small>Canonical Fresh Read</small><h2>{failed?'同步失敗':'正在同步正式資料'}</h2><p>{failed?'舊資料已被鎖住，請重新讀取。':'完成後會直接進入 Admin。'}</p></div>{failed?<button className="v3-primary" type="button" onClick={()=>void canonical.refetch()}>重新讀取</button>:null}</section>
+    </main>;
   }
   return <V3FormalDraftProvider
     storeId={scope.storeId}

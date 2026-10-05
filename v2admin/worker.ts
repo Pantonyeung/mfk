@@ -94,7 +94,8 @@ export function adminShellResponse(response,request,sourceSha='UNKNOWN'){
   const headers=new Headers(response.headers);
   const type=String(headers.get('content-type')||'').toLowerCase();
   const acceptsHtml=String(request.headers.get('accept')||'').toLowerCase().includes('text/html');
-  if(type.includes('text/html')||acceptsHtml){
+  const releaseManifest=new URL(request.url).pathname==='/release.json';
+  if(type.includes('text/html')||acceptsHtml||releaseManifest){
     headers.set('cache-control','no-store, no-cache, must-revalidate, max-age=0');
     headers.set('pragma','no-cache');
     headers.set('expires','0');

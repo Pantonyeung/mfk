@@ -2,8 +2,8 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {QueryClient} from '@tanstack/react-query';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
-import {readV3CanonicalAdminActive,v3AdminCanonicalQueryKey} from './canonical.ts';
-import {releaseIdentityMatches,releaseVerificationMatches,V3_RELEASE_REFETCH_INTERVAL_MS} from './release.ts';
+import {canonicalPresentationAllowed,readV3CanonicalAdminActive,v3AdminCanonicalQueryKey} from './canonical.ts';
+import {releaseIdentityMatches,releaseVerificationMatches,runtimeIdentityMatches,V3_RELEASE_REFETCH_INTERVAL_MS} from './release.ts';
 import {V3_ADMIN_STATE_AUTHORITY,resetV3AdminServerQueries} from './state-authority.ts';
 
 afterEach(()=>vi.unstubAllGlobals());
@@ -63,6 +63,22 @@ describe('Admin V3 one-shot Gate 1',()=>{
     expect(releaseVerificationMatches(same,same,false)).toBeNull();
     expect(releaseVerificationMatches(same,undefined,true)).toBeNull();
     expect(V3_RELEASE_REFETCH_INTERVAL_MS).toBeGreaterThan(0);
+  });
+
+  it('requires the client, serving manifest and Worker source to match before presentation',()=>{
+    const same={releaseId:'r1',sourceSha:'a'.repeat(40),buildTime:'2026-09-30T14:00:00.000Z'};
+    expect(runtimeIdentityMatches(same,same,true,same.sourceSha,true)).toBe(true);
+    expect(runtimeIdentityMatches(same,same,true,'b'.repeat(40),true)).toBe(false);
+    expect(runtimeIdentityMatches(same,{...same,releaseId:'r2'},true,same.sourceSha,true)).toBe(false);
+    expect(runtimeIdentityMatches(same,same,false,same.sourceSha,true)).toBeNull();
+    expect(runtimeIdentityMatches(same,same,true,same.sourceSha,false)).toBeNull();
+  });
+
+  it('never presents cached canonical data during refresh or after a failed fresh read',()=>{
+    expect(canonicalPresentationAllowed({hasData:true,isFetching:false,isError:false,isRefetchError:false})).toBe(true);
+    expect(canonicalPresentationAllowed({hasData:true,isFetching:true,isError:false,isRefetchError:false})).toBe(false);
+    expect(canonicalPresentationAllowed({hasData:true,isFetching:false,isError:false,isRefetchError:true})).toBe(false);
+    expect(canonicalPresentationAllowed({hasData:false,isFetching:false,isError:true,isRefetchError:false})).toBe(false);
   });
 
   it('revalidates business state through lifecycle and doorbells without fixed polling',()=>{

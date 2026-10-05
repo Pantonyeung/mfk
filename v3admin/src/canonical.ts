@@ -12,6 +12,10 @@ export function v3AdminCanonicalQueryKey(storeId:string){
   return ['mfk','admin-v3','canonical','active',storeId] as const;
 }
 
+export function canonicalPresentationAllowed(input:{hasData:boolean;isFetching:boolean;isError:boolean;isRefetchError:boolean}){
+  return input.hasData&&!input.isFetching&&!input.isError&&!input.isRefetchError;
+}
+
 export function v3AdminCanonicalActiveRequestUrl(storeId:string){
   return apiBase()+'/api/admin-browser/active?storeId='+encodeURIComponent(storeId);
 }

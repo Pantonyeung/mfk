@@ -41,3 +41,16 @@ export function releaseVerificationMatches(
 ){
   return verificationCurrent&&serving?releaseIdentityMatches(client,serving):null;
 }
+
+export function runtimeIdentityMatches(
+  client:V3ClientReleaseIdentity,
+  serving:V3ClientReleaseIdentity|undefined,
+  releaseVerificationCurrent:boolean,
+  backendSourceSha:string|undefined,
+  backendVerificationCurrent:boolean,
+){
+  const releaseMatch=releaseVerificationMatches(client,serving,releaseVerificationCurrent);
+  if(releaseMatch===false)return false;
+  if(releaseMatch!==true||!backendVerificationCurrent||!backendSourceSha)return null;
+  return backendSourceSha===client.sourceSha;
+}
