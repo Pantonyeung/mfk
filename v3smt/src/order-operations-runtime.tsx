@@ -20,7 +20,8 @@ import {
   type MfpAppPage,
   type MfpOperationalPage,
 } from './order-operations-workspace.tsx';
-import {MfpOrderingRuntime} from './ordering-runtime.tsx';
+import {MfpOrderingRuntime,type MfpCatalogInvalidationSubscription} from './ordering-runtime.tsx';
+import type {MfpCatalogReadBinding} from './catalog-read-binding.ts';
 import type {MfpNormalizedOrderingIntent,MfpOrderingSurface} from './ordering-domain.ts';
 import type {MfpSecurityPort} from './security-port.ts';
 import type {MfpSyncCoordinator,MfpSyncProjectionStore} from './sync-port.ts';
@@ -152,12 +153,14 @@ function MfpOrderOperationsRuntime({surface,page,security,binding,pendingDiningI
   return <MfpOrderOperationsWorkspace surface={surface} page={page} model={readback.data} tenders={binding.tenders} operationStatus={operationStatus} pendingDiningIntent={pendingDiningIntent} onOperation={operation=>void submit(operation)} onSplitCheckout={part=>void split(part)} onTool={tool=>{if(tool==='Print Devices')onOpenPrintHardware();else setOperationStatus(tool==='Day Close'||tool==='Reports'?'BLOCKED · 需要現有 A5 Money / Reporting runtime binding':'BLOCKED · 此工具會由後續 Stage 接駁');}} onReturnToOrdering={onReturnToOrdering} printSession={printSession}/>;
 }
 
-export function MfpApplicationRuntime({surface,security,sync,projectionStore,checkout,operations=mfpOrderOperationsRuntimeBinding,print=mfpPrintHardwareRuntimeBinding,external=mfpExternalRuntimeBinding}:{
+export function MfpApplicationRuntime({surface,security,sync,projectionStore,checkout,catalogReadBinding,subscribeCatalogInvalidation,operations=mfpOrderOperationsRuntimeBinding,print=mfpPrintHardwareRuntimeBinding,external=mfpExternalRuntimeBinding}:{
   surface:MfpOrderingSurface;
   security:MfpSecurityPort;
   sync:MfpSyncCoordinator;
   projectionStore:MfpSyncProjectionStore;
   checkout:MfpCheckoutRuntimeBinding;
+  catalogReadBinding?:MfpCatalogReadBinding;
+  subscribeCatalogInvalidation?:MfpCatalogInvalidationSubscription;
   operations?:OperationsBinding;
   print?:MfpPrintHardwareBinding;
   external?:MfpExternalProviderBinding;
@@ -170,7 +173,7 @@ export function MfpApplicationRuntime({surface,security,sync,projectionStore,che
     <MfpOperationsNavigation surface={surface} active={page} onNavigate={setPage}/>
     <div className="mfp-application-workspace">
       <div hidden={page!=='PENDING'}><MfpExternalRuntime surface={surface} security={security} authority={operations.authority} binding={external} onCheckConnection={()=>setPage('CHECK_CENTER')}/></div>
-      <div hidden={page!=='ORDERING'}><MfpOrderingRuntime surface={surface} security={security} sync={sync} projectionStore={projectionStore} checkout={checkout} onCheckConnection={()=>setPage('CHECK_CENTER')} onDiningIntent={intent=>{setPendingDiningIntent(intent);setPage('DINING');}}/></div>
+      <div hidden={page!=='ORDERING'}><MfpOrderingRuntime surface={surface} security={security} sync={sync} projectionStore={projectionStore} checkout={checkout} catalogReadBinding={catalogReadBinding} subscribeCatalogInvalidation={subscribeCatalogInvalidation} onCheckConnection={()=>setPage('CHECK_CENTER')} onDiningIntent={intent=>{setPendingDiningIntent(intent);setPage('DINING');}}/></div>
       {page==='PRINT_HARDWARE'?<MfpPrintHardwareRuntime surface={surface} session={printSession.current}/>:null}
       {page==='MORE'?<MfpMoreRuntime binding={operations} onTool={tool=>setPage(tool==='Availability'?'AVAILABILITY':tool==='Print Devices'?'PRINT_HARDWARE':['Check Center','Backup / Restore','Diagnostics','Admin Sync','Devices'].includes(tool)?'CHECK_CENTER':'MORE')}/>:null}
       {page==='CHECK_CENTER'?<MfpCheckCenter surface={surface}/>:null}

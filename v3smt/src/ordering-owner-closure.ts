@@ -1,7 +1,8 @@
-import type {
-  MfpOrderingCatalog,
-  MfpOrderingDraft,
-  MfpOrderingDraftLine,
+import {
+  mfpOrderingSourceKey,
+  type MfpOrderingCatalog,
+  type MfpOrderingDraft,
+  type MfpOrderingDraftLine,
 } from './ordering-domain.ts';
 
 export interface MfpDisplaySettings{
@@ -69,7 +70,7 @@ function exactConfiguration(line:MfpOrderingDraftLine){
     kind:line.kind,productId:line.productId,comboId:line.comboId,note:line.note,
     serviceMode:line.serviceMode,optionSelections:line.optionSelections,comboSelections:line.comboSelections,
     materialPriceFacts:line.materialPriceFacts,previewUnitMinor:line.previewUnitMinor,state:line.state,
-    issues:line.issues,projectionHash:line.sourceProjection.projectionHash,
+    issues:line.issues,sourceIdentity:mfpOrderingSourceKey(line.sourceProjection),
   });
 }
 

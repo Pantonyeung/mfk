@@ -1,34 +1,34 @@
 {
   "version": 1,
-  "capability": "MFP_COMBO_CHILD_OPTIONS_WORKER1",
-  "base_sha": "4ebc70dcc1f1bb74647440e5658d364611fe2c2e",
+  "capability": "MFP_PUBLISHED_CATALOG_COMBO_INTEGRATION",
+  "base_sha": "b2b8be7c23998838f64bba221508cc79a71959d0",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "docs/handoff/MFP_COMBO_CHILD_OPTIONS_WORKER1_2026-10-05.md",
-    "carrier/android/app/src/main/java/com/morefunos/smt/storekernel/business/FormalQuoteSelectionResolver.java",
-    "carrier/android/app/src/main/java/com/morefunos/smt/storekernel/business/FormalCanonicalOrderReadProducer.java",
-    "carrier/android/app/src/test/java/com/morefunos/smt/storekernel/business/FormalQuoteSelectionResolverTest.java",
-    "carrier/android/app/src/test/java/com/morefunos/smt/storekernel/business/FormalCanonicalOrderReadProducerTest.java",
-    "carrier/android/app/src/test/java/com/morefunos/smt/storekernel/FormalComboChildOrderRoomTest.java",
+    "docs/handoff/MFP_COMBO_PUBLISHED_CATALOG_INTEGRATION_2026-10-05.md",
+    "v3smt/src/admin-catalog-adapter.ts",
+    "v3smt/src/admin-catalog-adapter.test.ts",
+    "v3smt/src/catalog-read-binding.ts",
+    "v3smt/src/published-catalog-ordering-integration.test.tsx",
+    "v3smt/src/App.tsx",
+    "v3smt/src/order-operations-runtime.tsx",
     "v3smt/src/ordering-domain.ts",
-    "v3smt/src/ordering-domain.test.ts",
+    "v3smt/src/ordering-runtime.tsx",
     "v3smt/src/ordering-workspace.tsx",
-    "v3smt/src/order-operations-domain.ts",
-    "v3smt/src/order-operations-workspace.tsx",
-    "v3smt/src/combo-child-options.test.tsx"
+    "v3smt/src/ordering-owner-closure.ts"
   ],
   "authority_impact": "Reuses the existing Native formal quote option resolver and single Store Kernel order/payment writer.",
-  "persistence_impact": "Retains nested child option selections in the existing normalized intent and history DTO; no schema/database change.",
-  "provider_impact": "Existing Admin optionCenter/productLinks facts; catalog adapter and runtime bindings unchanged.",
-  "transaction_impact": "Child option adjustments included once per child per combo unit by the existing formal resolver.",
+  "persistence_impact": "Existing reviewed in-memory catalog LKG only; no database/schema/checkpoint persistence change.",
+  "provider_impact": "Incorporates reviewed Admin published-read mapper and exposes caller-injected read binding through the current UI; no admission or deployed endpoint change.",
+  "transaction_impact": "Existing Native formal quote and Store Kernel transaction bindings remain unchanged; published facts are local draft preview evidence.",
   "expected_behavior_change": [
-    "Combo child required/default/min/max options work through current editor, formal quote/order and frozen history.",
-    "Same product in distinct child tuples retains independent options; ordinary options continue to work."
+    "An injected approved published reader feeds the current Pad/Mobile UI with truthful publication provenance and child option facts.",
+    "Source identity drives existing conservative draft/held-draft revalidation and cart comparison; read failures retain LKG and expose retry.",
+    "Startup, foreground, reconnect and injected invalidation trigger coalesced reads without polling."
   ],
   "non_goals": [
-    "No second pricing/order/database authority, polling, unrelated refactor or security changes.",
-    "No unilateral merge, deployment or OTA; parent coordinates release."
+    "No new admission, credentials, formal Web transaction host, pricing/order/database authority, polling or checkpoint fabrication.",
+    "No CSS redesign, security-only tests, merge, deployment or OTA. PR664 remains frozen."
   ],
-  "rollback_sha": "4ebc70dcc1f1bb74647440e5658d364611fe2c2e",
+  "rollback_sha": "b2b8be7c23998838f64bba221508cc79a71959d0",
   "severity": "HARD_BLOCK"
 }
