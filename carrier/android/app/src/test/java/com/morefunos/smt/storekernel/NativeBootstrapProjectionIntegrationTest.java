@@ -22,7 +22,7 @@ public class NativeBootstrapProjectionIntegrationTest {
     StoreKernelDatabase db; StoreKernelTransactionCoordinator coordinator;
     FormalAdminConfigProducer config; MfpNativeSecurityProducer security;
     long now=1791158400000L;
-    @Before public void open(){db=StoreKernelDatabase.configure(Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),StoreKernelDatabase.class)).build();coordinator=new StoreKernelTransactionCoordinator(db);config=new FormalAdminConfigProducer(coordinator,"MF01");security=new MfpNativeSecurityProducer(coordinator,"MF01",()->now);}
+    @Before public void open(){db=StoreKernelDatabase.configure(Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(),StoreKernelDatabase.class).allowMainThreadQueries()).build();coordinator=new StoreKernelTransactionCoordinator(db);config=new FormalAdminConfigProducer(coordinator,"MF01");security=new MfpNativeSecurityProducer(coordinator,"MF01",()->now);}
     @After public void close(){coordinator.close();db.closeStoreKernel();}
     static String hex(byte[] bytes){StringBuilder result=new StringBuilder();for(byte b:bytes)result.append(String.format(Locale.ROOT,"%02x",b));return result.toString();}
     static JSONObject projection(String schema,int revision,String fingerprint,JSONObject payload)throws Exception{
@@ -34,7 +34,7 @@ public class NativeBootstrapProjectionIntegrationTest {
         byte[] salt=new byte[16];Arrays.fill(salt,(byte)1);PBEKeySpec spec=new PBEKeySpec("2468".toCharArray(),salt,120000,256);String hash=hex(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded());spec.clearPassword();
         return projection("MFP_NATIVE_SECURITY_CONFIG_V1",revision,fingerprint,new JSONObject().put("staff",new JSONArray().put(new JSONObject().put("staffId","STAFF-1").put("loginId","staff").put("displayName","Test Staff").put("role","STAFF").put("scope","STORE").put("active",true).put("permissions",new JSONArray().put("ORDER_CREATE")).put("pinVerifier",new JSONObject().put("algorithm","PBKDF2-SHA256").put("iterations",120000).put("saltHex",hex(salt)).put("hashHex",hash)))));
     }
-    JSONObject device(String status,int revision)throws Exception{return new JSONObject().put("schema","mfp.device-authorization.v1").put("storeId","MF01").put("deviceId","PAD-1").put("installationId","INSTALL-1").put("deviceClass","PAD").put("status",status).put("revision",revision).put("approvalRef","APPROVAL-1").put("authorizedAt","2026-10-05T00:00:00Z").put("expiresAt",now+1000000);}
+    JSONObject device(String status,int revision)throws Exception{return new JSONObject().put("schema","mfp.device-authorization.v1").put("storeId","MF01").put("deviceId","PAD-1").put("installationId","INSTALL-1").put("deviceClass","PAD").put("status",status).put("revision",revision).put("approvalRef","APPROVAL-1").put("authorizedAt","2026-10-05T00:00:00Z").put("expiresAt",now+FormalStaffSessionRecords.MAX_LIFETIME_MS*2);}
     void apply()throws Exception{config.applyNativeProjections(business(7,"fnv1a32:12345678").toString(),secrets(7,"fnv1a32:12345678").toString(),"2026-10-05T00:00:00Z").get(10,TimeUnit.SECONDS);security.applyDeviceAuthorization(device("AUTHORIZED",1)).get(10,TimeUnit.SECONDS);}
     @Test public void atomicallyAppliesPrivateSecurityAndBusinessWithCanonicalReplay()throws Exception{
         String b=business(7,"fnv1a32:12345678").toString(),s=secrets(7,"fnv1a32:12345678").toString();
