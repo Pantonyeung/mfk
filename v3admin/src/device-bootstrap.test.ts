@@ -43,5 +43,30 @@ describe('Device Bootstrap + native projections',()=>{
   it('readback/revoke invalidate leaked credential, independent of ACK and staff session',async()=>{const h=await harness(),{credential,authorization}=await h.pair();expect((await h.request('readback','GET',undefined,credential)).status).toBe(200);h.data.delete('acks');expect((await h.request('security','GET',undefined,credential)).status).toBe(200);expect([...h.data.keys()].some(k=>k.startsWith('staff:session:'))).toBe(false);const revoked=await h.request('revoke','POST',{...identity,expectedRevision:authorization.revision},credential);expect(revoked.status).toBe(200);for(const path of ['business','security'])expect((await h.request(path,'GET',undefined,credential)).status).toBe(401);expect((await (await h.request('readback','GET',undefined,credential)).json()).authorization.status).toBe('REVOKED');expect((await h.request('pair','POST',{...identity,pairingCode:'0'.repeat(64)})).status).toBe(401);});
   it('never admits credential for another device/installation and never echoes it in readback',async()=>{const h=await harness(),{credential}=await h.pair();const url='https://internal/mfp-device/security?'+new URLSearchParams({...identity,installationId:'OTHER'});expect((await h.store.fetch(new Request(url,{headers:{'x-mfp-device-credential':credential}}))).status).toBe(401);const read=await (await h.request('readback','GET',undefined,credential)).json();expect(JSON.stringify(read)).not.toContain(credential);expect(JSON.stringify([...h.data.values()])).not.toContain(credential);});
   it('binds ACK to authenticated device, canonical revision/time and both projection digests',async()=>{const h=await harness(),{credential}=await h.pair();const business=await (await h.request('business','GET',undefined,credential)).json(),security=await (await h.request('security','GET',undefined,credential)).json();const ack={schema:'MFK_ADMIN_CONFIG_ACK_V1',...identity,revision:7,fingerprint:h.active.fingerprint,publishedAt:h.active.publishedAt,appliedAt:new Date().toISOString(),disposition:'APPLIED',businessDigest:business.digest,securityDigest:security.digest};expect((await h.request('ack','POST',{...ack,revision:99},credential)).status).toBe(409);expect(h.data.has('acks')).toBe(false);expect((await h.request('ack','POST',ack,credential)).status).toBe(200);expect(h.data.has('acks')).toBe(true);});
+
+  it('revoked device cannot retain legacy SMT authorization even when old ACK remains',async()=>{
+    const h=await harness(),{credential,authorization}=await h.pair();
+    const ack={schema:'MFK_ADMIN_CONFIG_ACK_V1',...identity,revision:7,fingerprint:h.active.fingerprint,publishedAt:h.active.publishedAt,appliedAt:new Date().toISOString(),disposition:'APPLIED'};
+    h.data.set('acks',{[identity.deviceId]:ack});
+    const legacy=()=>h.store.fetch(new Request('https://internal/authorize-smt-device?'+new URLSearchParams({storeId:identity.storeId,deviceId:identity.deviceId}),{headers:{origin:'https://appassets.androidplatform.net'}}));
+    expect((await legacy()).status).toBe(200);
+    const revoked=await h.request('revoke','POST',{...identity,expectedRevision:authorization.revision},credential);expect(revoked.status).toBe(200);
+    expect((h.data.get('acks') as Record<string,unknown>)[identity.deviceId]).toEqual(ack);
+    expect((await legacy()).status).toBe(401);
+  });
+
+  it('admin browser active readback excludes private auth material but preserves canonical attribution',async()=>{
+    const h=await harness();
+    const response=await h.store.fetch(new Request('https://internal/admin-browser/active?storeId=MF01',{headers:{'x-mfk-admin-session':adminToken}}));
+    expect(response.status).toBe(200);
+    const body=await response.json();
+    expect(body.revision).toBe(h.active.revision);
+    expect(body.fingerprint).toBe(h.active.fingerprint);
+    expect(body.publishedAt).toBe(h.active.publishedAt);
+    const encoded=JSON.stringify(body);
+    expect(encoded).not.toMatch(/pinVerifier|hashHex|saltHex|providerSecret|providerSecrets|credentialHash|apiKey|accessToken|refreshToken/i);
+    expect(JSON.stringify(h.data.get('active'))).toContain('pinVerifier');
+  });
+
   it('rejects mixed publish identity and sensitive extension in business allowlist',async()=>{const h=await harness(),{credential}=await h.pair();const requested=new Request('https://internal/mfp-device/security?'+new URLSearchParams({...identity,sourceFingerprint:'other'}),{headers:{'x-mfp-device-credential':credential}});expect((await h.store.fetch(requested)).status).toBe(409);h.data.set('active',createMfkAdminConfigEnvelope({...h.active,snapshot:{...h.active.snapshot,catalog:{products:[{id:'p',apiKey:'do-not-send'}]}}}));const response=await h.request('business','GET',undefined,credential);expect(response.status).toBe(422);expect(await response.text()).not.toContain('do-not-send');});
 });
