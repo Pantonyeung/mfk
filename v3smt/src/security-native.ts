@@ -59,7 +59,7 @@ export function createMfpNativeSecurityAuthority(override?:Partial<NativeSecurit
     device=Object.freeze({...expected,status:value.status as MfpDeviceIdentity['status'],lastSeenAt:new Date().toISOString()});return device;
   };
   const current=(input:{storeId:string;deviceId:string})=>{const identity=localIdentity??device;if(!identity||identity.storeId!==input.storeId||identity.deviceId!==input.deviceId)throw new Error('MFP_SECURITY_DEVICE_REQUIRED');return identity;};
-  return Object.freeze({
+  const authority:MfpSecurityAuthority={
     async readDeviceAuthorization(expected){return deviceResult(await request('mfp.security.device.read.v1',expected),expected);},
     async pairDevice(expected,pairingCode){return deviceResult(await request('mfp.security.device.pair.v1',expected,{pairingCode}),expected);},
     async revokeDevice(expected){return deviceResult(await request('mfp.security.device.revoke.v1',expected),expected);},
@@ -67,5 +67,6 @@ export function createMfpNativeSecurityAuthority(override?:Partial<NativeSecurit
     async loginStaff(input):Promise<MfpStaffLoginResult>{const expected=current(input),value=await request('mfp.security.staff.login.v1',expected,{staffId:input.staffId,proof:input.proof});if(value.state==='AUTHENTICATED')return Object.freeze({state:'AUTHENTICATED',session:session(value.session)});if(!['EXPIRED','REVOKED','UNAUTHORIZED','UNKNOWN'].includes(String(value.state)))throw new Error('MFP_STAFF_SESSION_INVALID');return Object.freeze({state:value.state as 'EXPIRED'|'REVOKED'|'UNAUTHORIZED'|'UNKNOWN'});},
     async readStaffSession(input){const value=await request('mfp.security.staff.read.v1',current(input),{staffSessionRef:input.staffSessionRef});if(value.state==='AUTHENTICATED')return session(value);if(!['EXPIRED','REVOKED','UNAUTHORIZED','UNKNOWN'].includes(String(value.state)))throw new Error('MFP_STAFF_SESSION_INVALID');throw new Error('MFP_STAFF_SESSION_'+value.state);},
     async logoutStaff(input){await request('mfp.security.staff.logout.v1',current(input),{staffSessionRef:input.staffSessionRef});},
-  });
+  };
+  return Object.freeze(authority);
 }
