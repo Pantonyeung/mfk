@@ -58,6 +58,64 @@ public final class FormalCanonicalOrderReadProducerTest {
     }
 
     @Test
+    public void rejectsMissingNormalizedIntentLine() throws Exception {
+        final JSONObject state = full();
+        state.getJSONObject("normalizedIntent").getJSONArray("lines").remove(1);
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsExtraNormalizedIntentLine() throws Exception {
+        final JSONObject state = full();
+        final JSONArray lines = state.getJSONObject("normalizedIntent").getJSONArray("lines");
+        lines.put(new JSONObject(lines.getJSONObject(0).toString()).put("cartLineId", "LINE-EXTRA"));
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsMisKeyedNormalizedIntentLineWithEqualLineCount() throws Exception {
+        final JSONObject state = full();
+        state.getJSONObject("normalizedIntent").getJSONArray("lines")
+            .getJSONObject(0).put("cartLineId", "LINE-OTHER");
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsPresentEmptyNormalizedIntentLines() throws Exception {
+        final JSONObject state = full();
+        state.getJSONObject("normalizedIntent").put("lines", new JSONArray());
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsDuplicateNormalizedIntentLineIds() throws Exception {
+        final JSONObject state = full();
+        final JSONArray lines = state.getJSONObject("normalizedIntent").getJSONArray("lines");
+        lines.put(1, new JSONObject(lines.getJSONObject(0).toString()));
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsPresentNullNormalizedIntentInsteadOfTreatingItAsLegacyAbsence() throws Exception {
+        expect("MFP_ORDER_READBACK_INVALID", full().put("normalizedIntent", JSONObject.NULL));
+    }
+
+    @Test
+    public void retainsSelectionsByLineIdWhenNormalizedIntentLinesAreReordered() throws Exception {
+        final JSONObject state = full();
+        final JSONObject intent = state.getJSONObject("normalizedIntent");
+        final JSONArray lines = intent.getJSONArray("lines");
+        intent.put("lines", new JSONArray().put(lines.getJSONObject(1)).put(lines.getJSONObject(0)));
+        final FormalCanonicalOrderReadProducer.CanonicalOrder order =
+            FormalCanonicalOrderReadProducer.parse("MF01", "ORDER-1", 3, state.toString());
+
+        assertEquals("LINE-1", order.items().get(0).lineId());
+        assertEquals("OPTION-LESS-ICE", order.items().get(0).optionSelections().get(0).optionIds().get(0));
+        assertEquals("LINE-2", order.items().get(1).lineId());
+        assertEquals("CHOICE-RICE-BALL", order.items().get(1).comboSelections().get(0).choiceId());
+    }
+
+    @Test
     public void rejectsIdentityMoneyLineAndUnsupportedIntentCorruption() throws Exception {
         expect("MFP_ORDER_READBACK_IDENTITY_MISMATCH", changed("storeId", "MF02"));
         expect("MFP_ORDER_READBACK_IDENTITY_MISMATCH", changed("orderId", "ORDER-2"));

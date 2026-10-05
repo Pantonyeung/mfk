@@ -309,6 +309,26 @@ describe('MFK POS canonical order native read wiring',()=>{
     expect(publicBridge.postMessage).not.toHaveBeenCalled();
   });
 
+  it('rejects a correct detail wrapper carrying a different nested canonical order identity',async()=>{
+    let listener:(event:{data:unknown})=>void=()=>{};
+    const bridge:MfpNativeBridge={
+      addEventListener(_type,value){listener=value;},removeEventListener(){},
+      postMessage(raw){
+        const request=JSON.parse(raw) as Record<string,unknown>;
+        queueMicrotask(()=>listener({data:JSON.stringify({
+          protocolVersion:1,type:'mfp.store-kernel.order.read.result.v1',schema:'mfp.canonical-order.read.v1',
+          requestId:request.requestId,storeId:'MF01',orderId:request.orderId,found:true,
+          order:{...canonicalOrder,orderId:'ORDER-OTHER'},
+        })}));
+      },
+    };
+    const authority=createMfpCanonicalOrderNativeAuthority({
+      identity:()=>({storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01'}),
+    },environment(bridge));
+
+    await expect(authority.readOrder('ORDER-1')).rejects.toThrow('MFP_ORDER_READBACK_INVALID');
+  });
+
   it('fails closed on cross-store list response instead of accepting another store identity',async()=>{
     let listener:(event:{data:unknown})=>void=()=>{};
     const bridge:MfpNativeBridge={
