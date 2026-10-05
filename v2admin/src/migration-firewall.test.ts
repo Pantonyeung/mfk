@@ -33,9 +33,14 @@ describe('MFK Admin migration firewall',()=>{
       for(const pattern of forbidden){
         expect(pattern.test(source),path+' matched '+String(pattern)).toBe(false);
       }
+      if(!isKeetaClient){
+        expect(source,path+' retained a browser-readable session credential').not.toContain('sessionToken');
+        expect(source,path+' retained the legacy Admin session header').not.toContain('x-mfk-admin-session');
+      }
       if(isSyncClient){
         expect(source).toContain('/api/admin-sync/publish');
         expect(source).toContain('/api/admin-sync/acks');
+        expect(source).toContain('fetchWithCanonicalAdminSessionReadback');
       }
       if(isProjectionClient){
         expect(source).toContain('/api/projection/orders');
@@ -43,9 +48,14 @@ describe('MFK Admin migration firewall',()=>{
         expect(source).toContain('/api/admin-sync/events');
       }
       if(isAdminBrowserClient){
-        expect(source).toContain('/api/admin-browser/auth/challenge');
+        expect(source).toContain('/api/identity/admin/auth/challenge');
+        expect(source).toContain('/api/identity/admin/auth/verify');
+        expect(source).toContain('/api/identity/admin/auth/session');
+        expect(source).toContain('/api/identity/admin/auth/remembered-device');
         expect(source).toContain('/api/admin-browser/active');
-        expect(source).toContain('x-mfk-admin-session');
+        expect(source).toContain("credentials:'include'");
+        expect(source).toContain('x-mfk-csrf');
+        expect(source).not.toContain('x-mfk-admin-session');
         expect(source).not.toContain('x-mfk-admin-publish-key');
       }
       if(isKeetaClient){

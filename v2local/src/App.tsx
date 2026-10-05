@@ -28,6 +28,8 @@ import {PendingOrderReviewWorkspace} from './features/ordering/PendingOrderRevie
 import {applyRiceballPairings,buildRiceballPairingDraft,existingPairingGroups,isPairedComboLine,nextPairingStartIndex,restorePairingGroup} from './features/ordering/riceball-pairing-model.ts';
 import {applyRiceballDrinkPromotion,riceballDrinkPromotionStateEqual,stripRiceballDrinkPromotionDetail} from './features/ordering/riceball-drink-promotion-model.ts';
 import {MFK_ORDER_LINE_COMPOSITION_SCHEMA,type MfkOrderLineCompositionV1,type MfkOrderLineOptionSelectionsV1,type MfkOrderLinePairingV1} from '../../contracts/order-line-composition-v1.ts';
+import {isSmtWebAcceptance} from './runtime/web-acceptance.ts';
+import {assertMfpMobileFormalSubmitReady} from './runtime/mfp-mobile-session.ts';
 
 type Product={
   id:string;
@@ -930,6 +932,7 @@ function CheckoutPage({cart,setCart,diningCheckout,onDiningCheckoutDone}:{cart:C
     if(!confirmEnabled)return;
     setState('processing');
     try{
+      if(isSmtWebAcceptance())await assertMfpMobileFormalSubmitReady();
       if(diningCheckout){
         const tenderCode:DiningTender=method==='COMBO'?'COMBO':method;
         const updated=await localRuntime.settleDiningHold(
@@ -1009,6 +1012,8 @@ function CheckoutPage({cart,setCart,diningCheckout,onDiningCheckoutDone}:{cart:C
         }else{
           setCheckoutFailure('堂食付款未完成：'+code+'。請核對後重試；系統會沿用同一付款識別。');
         }
+      }else if(code==='REMOTE_OFF_LAN_COMMAND_PATH_NOT_IMPLEMENTED'){
+        setCheckoutFailure('MFP Mobile 正式落單通道尚未接通 Store Kernel；系統冇建立本地假訂單，請使用座機完成。');
       }
       setState('failure');
     }

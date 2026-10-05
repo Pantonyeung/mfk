@@ -535,6 +535,14 @@ button:active:not(:disabled),a:active,summary:active{transform:scale(.985)}
 .admin-canonical-card button{min-height:48px;border:0;border-radius:14px;background:#21477f;color:white;font:inherit;font-weight:900}
 .admin-canonical-card button:disabled{opacity:.45}
 .admin-canonical-card>strong{font-size:12px;line-height:1.55;color:#6a7280}
+.admin-canonical-card button.secondary{border:1px solid #cfd6e2;background:#fff;color:#29466f}
+.admin-canonical-card .admin-canonical-remember{grid-template-columns:auto 1fr;align-items:center;font-size:13px}
+.admin-canonical-card .admin-canonical-remember input{min-height:auto;width:18px;height:18px;padding:0}
+.admin-canonical-identity{display:grid;gap:4px;padding:14px;border-radius:14px;background:#f2f5fa;color:#29466f}
+.admin-canonical-identity span{font-size:12px;color:#697386;overflow-wrap:anywhere}
+.admin-session-controls{position:fixed;z-index:40;right:16px;bottom:16px;display:flex;align-items:center;gap:8px;padding:10px;border:1px solid #d9dee7;border-radius:16px;background:#fff;box-shadow:0 10px 30px rgba(31,55,96,.14)}
+.admin-session-controls span{display:grid;margin-right:4px;color:#253b63}.admin-session-controls small{color:#697386}
+.admin-session-controls button{min-height:38px;border:1px solid #cfd6e2;border-radius:10px;padding:0 12px;background:#fff;color:#29466f;font:inherit;font-weight:800}.admin-session-controls button:disabled{opacity:.45}
 
 .admin-settings-home{display:grid;gap:8px;max-width:760px}
 .admin-settings-link{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border:1px solid var(--admin-border);border-radius:12px;background:#fff;color:var(--admin-ink);text-decoration:none}

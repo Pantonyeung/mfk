@@ -7,7 +7,7 @@ describe('MFK Admin Cloudflare H2 + config sync runtime',()=>{
   it('targets mfk-admin, serves SPA assets, and exposes dedicated Admin + Keeta + Customer runtime Durable Objects',()=>{
     expect(source).toContain('"name": "mfk-admin"');
     expect(source).toContain('"main": "./worker.ts"');
-    expect(source).toContain('"directory": "./dist"');
+    expect(source).toContain('"directory": "../v3admin/dist"');
     expect(source).toContain('"binding": "ASSETS"');
     expect(source).toContain('"not_found_handling": "single-page-application"');
     expect(source).toContain('"durable_objects"');
@@ -27,9 +27,19 @@ describe('MFK Admin Cloudflare H2 + config sync runtime',()=>{
     expect(worker).toContain("const CUSTOMER_ORIGIN='https://order.morefunos.com'");
     expect(worker).toContain("const OWNER_ORIGIN='https://owner.morefunos.com'");
     expect(worker).toContain('CORS_ORIGINS=new Set([ADMIN_ORIGIN,SMT_ORIGIN,CUSTOMER_ORIGIN,OWNER_ORIGIN])');
-    expect(worker).toContain('x-mfk-owner-session');
+    expect(worker).not.toContain('x-mfk-owner-session');
     expect(worker).toContain("if(origin!==ADMIN_ORIGIN)return false");
     expect(worker).toContain("if(site&&site!=='same-origin')return false");
+  });
+
+  it('exposes the additive MF01-only cookie session route without replacing legacy clients yet',()=>{
+    const worker=readFileSync(new URL('../worker.ts',import.meta.url),'utf8');
+    expect(worker).toContain("MFK_WEB_SESSION_COOKIE='__Host-mfk_session'");
+    expect(worker).toContain("url.pathname.startsWith('/api/identity/admin/')");
+    expect(worker).toContain("target.pathname='/identity/admin/'");
+    expect(worker).toContain("storeId!==MFK_SINGLE_STORE_ID");
+    expect(worker).toContain("csrf==='MFK_IDENTITY_V1'");
+    expect(worker).not.toContain('__Host-mfk_session=; Domain=');
   });
 
   it('exposes projection-only SMT event ingress and Admin read endpoints on the same store-scoped Durable Object',()=>{

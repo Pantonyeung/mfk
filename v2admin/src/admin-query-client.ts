@@ -1,6 +1,6 @@
 import {QueryClient} from '@tanstack/react-query';
 import type {MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
-import {readCanonicalAdminActive,readStoredAdminBrowserSession} from './admin-browser-session.ts';
+import {isAdminBrowserUnauthorized,readCanonicalAdminActive,readStoredAdminBrowserSession} from './admin-browser-session.ts';
 import {readCanonicalAdminActiveWithPublisherKey} from './admin-sync-client.ts';
 
 export const adminQueryKeys=Object.freeze({
@@ -15,7 +15,7 @@ export const adminQueryClient=new QueryClient({
       refetchOnMount:'always',
       refetchOnWindowFocus:true,
       refetchOnReconnect:true,
-      retry:1,
+      retry:(failureCount,error)=>!isAdminBrowserUnauthorized(error)&&failureCount<1,
     },
   },
 });

@@ -7,6 +7,7 @@ import {
 } from '../runtime/cash-opening.ts';
 import {readSmtAdminSyncStatus,subscribeSmtAdminConfig} from '../runtime/admin-config-sync.ts';
 import {readActiveStaffSession,subscribeStaffSession} from '../runtime/staff-auth.ts';
+import {isSmtWebAcceptance} from '../runtime/web-acceptance.ts';
 
 const money=(minor:number)=>'HK$ '+(Math.max(0,minor)/100).toFixed(2);
 
@@ -33,7 +34,7 @@ export function CashOpeningGate({children}:{children:ReactNode}){
     setMessage('');
   },[state.businessDate,state.opening?.id,state.suggestion?.sourceCloseId]);
 
-  if(!cashOpeningRequired())return <>{children}</>;
+  if(isSmtWebAcceptance()||!cashOpeningRequired())return <>{children}</>;
 
   const amountMinor=Math.max(0,Math.round(Number(amount||0)*100));
   const suggestion=state.suggestion;

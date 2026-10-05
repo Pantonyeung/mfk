@@ -76,4 +76,23 @@ describe('Admin normal-browser canonical hydration',()=>{
     expect(source).toContain("row.fingerprint===envelope.fingerprint");
     expect(source).not.toContain('Number(row.revision)>envelope.revision');
   });
+
+  it('keeps the formal Web Session credential out of browser-readable storage and headers',()=>{
+    const source=readFileSync(new URL('./admin-browser-session.ts',import.meta.url),'utf8');
+    expect(source).not.toContain('sessionToken');
+    expect(source).not.toContain('x-mfk-admin-session');
+    expect(source).toContain("credentials:'include'");
+    expect(source).toContain("removeItem('mfk.admin.browser-session.v1')");
+  });
+
+  it('always starts from canonical session readback and offers an explicit remembered Continue',()=>{
+    const bootstrap=readFileSync(new URL('./AdminCanonicalBootstrap.tsx',import.meta.url),'utf8');
+    expect(bootstrap).toContain('await refreshAdminBrowserSession()');
+    expect(bootstrap).not.toContain('if(stored)');
+    expect(bootstrap).toContain('readRememberedAdminDevice');
+    expect(bootstrap).toContain('continueAdminBrowser');
+    expect(bootstrap).toContain('記住這部裝置');
+    expect(bootstrap).toContain('繼續登入');
+    expect(bootstrap).toContain('登出並忘記這部裝置');
+  });
 });

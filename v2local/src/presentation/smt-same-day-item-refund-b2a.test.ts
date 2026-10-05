@@ -105,6 +105,8 @@ describe('SMT B2a same-day item-linked refund',()=>{
       totalMinor:4100,paymentLabel:'CASH',sourceLabel:'現場',
     });
     vi.setSystemTime(new Date('2026-09-27T10:00:00.000Z'));
+    const auth=await import('../runtime/staff-auth.ts');
+    expect((await auth.loginStaff('staff-1','2468')).ok).toBe(true);
     await expect(localRuntime.refundOrder(order.id,{lineId:'line-a',quantity:1,amountMinor:4100,method:'CASH'}))
       .rejects.toThrow('REFUND_ADMIN_REQUIRED_CLOSED_DAY');
     expect(localRuntime.orders()[0]?.refunds).toBeUndefined();
