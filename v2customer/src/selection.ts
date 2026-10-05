@@ -2,6 +2,7 @@ import type {
   CustomerCartComboIntent,
   CustomerCartComboSelection,
   CustomerCartSelection,
+  CustomerConfiguredOptionSelection,
   CustomerCombo,
   CustomerComboGroup,
   CustomerComboPool,
@@ -11,6 +12,34 @@ import type {
 } from './product-types';
 
 export type CustomerSelectionState=Readonly<Record<string,readonly string[]>>;
+
+/** Product-link defaults apply only to omitted sets; an explicit [] is an override. */
+export function configuredCustomerSelections(product:CustomerProduct,state:CustomerSelectionState={}):CustomerSelectionState{
+  return Object.freeze(Object.fromEntries(product.optionGroups.map(group=>[
+    group.optionGroupId,Object.freeze([...(state[group.optionGroupId]??group.defaultOptionIds??[])]),
+  ])));
+}
+
+export function restoreCustomerOptionSelectionState(selections:readonly CustomerConfiguredOptionSelection[]):CustomerSelectionState{
+  return Object.freeze(Object.fromEntries(selections.map(row=>[row.optionSetId,Object.freeze([...row.optionIds])])));
+}
+
+export function groupedCustomerOptions(product:CustomerProduct,state:CustomerSelectionState):readonly CustomerConfiguredOptionSelection[]{
+  return Object.freeze(product.optionGroups.map(group=>Object.freeze({
+    optionSetId:group.optionGroupId,optionIds:Object.freeze([...(state[group.optionGroupId]??[])]),
+  })));
+}
+
+export function configuredCustomerOptionFacts(product:CustomerProduct,supplied?:readonly CustomerConfiguredOptionSelection[]){
+  if(supplied&&(new Set(supplied.map(row=>row.optionSetId)).size!==supplied.length||supplied.some(row=>!product.optionGroups.some(group=>group.optionGroupId===row.optionSetId))))return null;
+  const state=configuredCustomerSelections(product,supplied===undefined?{}:restoreCustomerOptionSelectionState(supplied));
+  if(!validateCustomerSelections(product,state).ok)return null;
+  const selections=selectedCustomerOptions(product,state);
+  if(selections.some(row=>!Number.isSafeInteger(row.publishedAdjustmentMinor)))return null;
+  const adjustmentMinor=selections.reduce((sum,row)=>sum+row.publishedAdjustmentMinor!,0);
+  if(!Number.isSafeInteger(adjustmentMinor))return null;
+  return Object.freeze({state,selections,optionSelections:groupedCustomerOptions(product,state),adjustmentMinor});
+}
 
 export interface CustomerSelectionValidation {
   readonly ok:boolean;
@@ -39,6 +68,7 @@ export function validateCustomerSelections(product:CustomerProduct,state:Custome
     const min=Math.max(group.required?1:0,group.minSelections);
     if(selected.length<min)issues.push(`${group.name}最少選擇 ${min} 項`);
     if(selected.length>group.maxSelections)issues.push(`${group.name}最多選擇 ${group.maxSelections} 項`);
+    if(group.selection==='SINGLE'&&selected.length>1)issues.push(`${group.name}只可選擇一項`);
     for(const optionId of selected){
       const option=group.options.find(candidate=>candidate.optionId===optionId);
       if(!option||!option.available)issues.push(`${group.name}包含不可用選項`);
@@ -66,6 +96,8 @@ export interface CustomerComboDraftSelection {
   readonly groupId:string;
   readonly subPoolId:string;
   readonly choiceId:string;
+  readonly productId?:string;
+  readonly optionSelections?:readonly CustomerConfiguredOptionSelection[];
 }
 
 export type CustomerComboSelectionState=readonly CustomerComboDraftSelection[];
@@ -195,7 +227,7 @@ export function validateCustomerComboSelection(
     issues.push('套餐主餐綁定已更新，請重新同步');
   }
 
-  const allowedPoolIds=new Set(combo.addonPoolIds);
+  const allowedPoolIds=new Set([...(combo.mainPoolId?[combo.mainPoolId]:[]),...combo.addonPoolIds]);
   const seen=new Set<string>();
   for(const draft of state){
     const key=comboKey(draft);
@@ -212,11 +244,12 @@ export function validateCustomerComboSelection(
     const group=pool?.groups.find(row=>row.groupId===draft.groupId);
     const subPool=group?.subPools.find(row=>row.subPoolId===draft.subPoolId);
     const choice=subPool?.choices.find(choice=>choice.choiceId===draft.choiceId);
-    if(!pool||pool.kind!=='ADDON'||!group||!subPool||!choice||!choice.available){
+    if(!pool||!group||!subPool||!choice||!choice.available||(pool.kind==='MAIN_COURSE'&&choice.productId!==product.productId)){
       issues.push('套餐包含已更新或不可用選項');
       continue;
     }
     if(choice.choiceType==='PRODUCT'&&!choice.productId)issues.push('套餐商品選項資料未完整');
+    if(draft.productId!==undefined&&draft.productId!==choice.productId)issues.push('套餐子項商品已更新');
     const adjustment=Number(subPool.publishedAdjustmentMinor)+Number(choice.publishedAdjustmentMinor);
     if(!Number.isSafeInteger(adjustment))issues.push('套餐選項價格資料待同步');
   }
@@ -247,11 +280,41 @@ export function selectedCustomerComboIntent(
   product:CustomerProduct,
   menu:CustomerMenuSnapshot|null|undefined,
   state:CustomerComboSelectionState,
+  mainOptions?:CustomerSelectionState,
 ):CustomerCartComboIntent|null{
   const validation=validateCustomerComboSelection(product,menu,state);
   if(!validation.ok||!validation.combo||!menu)return null;
   const combo=validation.combo;
   const selections:CustomerCartComboSelection[]=[];
+
+  const grouped=mainOptions!==undefined||state.some(row=>row.optionSelections!==undefined||row.poolId===combo.mainPoolId);
+  if(grouped){
+    const pools=[...(combo.mainPoolId?[combo.mainPoolId]:[]),...combo.addonPoolIds];
+    for(const poolId of pools){
+      const pool=exactPool(menu,poolId);if(!pool)return null;
+      for(const group of pool.groups)for(const subPool of group.subPools)for(const choice of subPool.choices){
+        const draft=state.find(row=>row.poolId===poolId&&row.groupId===group.groupId&&row.subPoolId===subPool.subPoolId&&row.choiceId===choice.choiceId);
+        const main=poolId===combo.mainPoolId&&choice.choiceType==='PRODUCT'&&choice.productId===product.productId&&choice.available;
+        if(!main&&!draft)continue;
+        let adjustment=Number(subPool.publishedAdjustmentMinor)+Number(choice.publishedAdjustmentMinor);
+        let optionSelections:readonly CustomerConfiguredOptionSelection[]|undefined;
+        if(choice.choiceType==='PRODUCT'){
+          const child=menu.products.find(row=>row.productId===choice.productId&&row.available);if(!child)return null;
+          const supplied=draft?.optionSelections??(main&&mainOptions!==undefined?groupedCustomerOptions(product,configuredCustomerSelections(product,mainOptions)):undefined);
+          const facts=configuredCustomerOptionFacts(child,supplied);if(!facts)return null;
+          optionSelections=facts.optionSelections;adjustment+=facts.adjustmentMinor;
+        }else if(draft?.optionSelections!==undefined){
+          if(draft.optionSelections.length)return null;
+          optionSelections=Object.freeze([]);
+        }
+        if(!Number.isSafeInteger(adjustment))return null;
+        selections.push(Object.freeze({poolId,groupId:group.groupId,subPoolId:subPool.subPoolId,choiceId:choice.choiceId,
+          choiceType:choice.choiceType,choiceLabel:choice.label,...(choice.productId?{productId:choice.productId}:{}),
+          publishedAdjustmentMinor:adjustment,...(optionSelections!==undefined?{optionSelections}:{})}));
+      }
+    }
+    return Object.freeze({comboId:combo.comboId,comboName:combo.name,publishedBasePriceMinor:combo.publishedBasePriceMinor,selections:Object.freeze(selections)});
+  }
 
   for(const poolId of combo.addonPoolIds){
     const pool=exactPool(menu,poolId);
@@ -302,6 +365,8 @@ export function restoreCustomerComboSelectionState(
     groupId:selection.groupId,
     subPoolId:selection.subPoolId,
     choiceId:selection.choiceId,
+    ...(selection.productId?{productId:selection.productId}:{}),
+    ...(selection.optionSelections!==undefined?{optionSelections:Object.freeze(selection.optionSelections.map(row=>Object.freeze({optionSetId:row.optionSetId,optionIds:Object.freeze([...row.optionIds])})))}:{}),
   })));
 }
 
@@ -324,6 +389,7 @@ export function customerStandalonePublishedUnitMinor(
 export function customerComboPublishedUnitMinor(
   intent:CustomerCartComboIntent,
   ordinarySelections:readonly CustomerCartSelection[],
+  mainPoolId?:string,
 ):number|null{
   const base=Number(intent.publishedBasePriceMinor);
   if(!Number.isSafeInteger(base)||base<0)return null;
@@ -333,7 +399,7 @@ export function customerComboPublishedUnitMinor(
     if(!Number.isSafeInteger(adjustment))return null;
     unitMinor+=adjustment;
   }
-  for(const selection of ordinarySelections){
+  for(const selection of mainPoolId&&intent.selections.some(row=>row.poolId===mainPoolId)?[]:ordinarySelections){
     if(selection.publishedAdjustmentMinor===undefined)return null;
     const adjustment=Number(selection.publishedAdjustmentMinor);
     if(!Number.isSafeInteger(adjustment))return null;
