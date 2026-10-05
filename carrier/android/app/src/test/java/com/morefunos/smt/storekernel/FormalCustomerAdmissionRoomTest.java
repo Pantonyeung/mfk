@@ -9,7 +9,6 @@ import androidx.room.Room;
 
 import com.morefunos.smt.storekernel.business.FormalBusinessCommandBridgeController;
 import com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducer;
-import com.morefunos.smt.storekernel.business.FormalQuoteSelectionResolverTest;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -133,12 +132,19 @@ public final class FormalCustomerAdmissionRoomTest {
     }
 
     private JSONObject customerCommand() throws Exception {
-        final JSONObject combo=new JSONObject(FormalQuoteSelectionResolverTest.comboChildLine(2))
-            .put("cartLineId","COMBO-LINE").put("serviceMode","takeaway").put("note","少飯");
-        combo.getJSONArray("comboSelections").getJSONObject(0).put("optionSelections",new JSONArray().put(new JSONObject()
-            .put("optionSetId","milk").put("optionIds",new JSONArray().put("soy"))));
-        final JSONObject ordinary=new JSONObject(FormalQuoteSelectionResolverTest.product("p1",1))
-            .put("cartLineId","PRODUCT-LINE").put("serviceMode","takeaway");
+        final JSONObject combo=new JSONObject()
+            .put("cartLineId","COMBO-LINE").put("kind","COMBO").put("comboId","c1")
+            .put("quantity",2).put("serviceMode","takeaway").put("note","少飯")
+            .put("optionSelections",new JSONArray())
+            .put("comboSelections",new JSONArray()
+                .put(comboChoice("main","soy"))
+                .put(comboChoice("addon","oat")));
+        final JSONObject ordinary=new JSONObject()
+            .put("cartLineId","PRODUCT-LINE").put("kind","PRODUCT").put("productId","p1")
+            .put("quantity",1).put("serviceMode","takeaway")
+            .put("optionSelections",new JSONArray().put(new JSONObject()
+                .put("optionSetId","milk").put("optionIds",new JSONArray().put("oat"))))
+            .put("comboSelections",new JSONArray());
         final JSONObject intent=new JSONObject()
             .put("schema","mfp.ordering.intent.draft.v1").put("draftOnly",true).put("checkoutReady",true)
             .put("pricing","LOCAL_PREVIEW_FROM_PUBLISHED_FACTS").put("serviceMode","takeaway")
@@ -168,12 +174,57 @@ public final class FormalCustomerAdmissionRoomTest {
     }
 
     private static String adminState() throws Exception {
-        final JSONObject fixture=new JSONObject(FormalQuoteSelectionResolverTest.comboChildFixture());
-        fixture.put("storeSettings",new JSONObject().put("currency","HKD").put("timezone","Asia/Hong_Kong"));
-        fixture.put("businessDay",new JSONObject().put("cutoff","05:00"));
+        final JSONObject catalog=new JSONObject()
+            .put("categories",new JSONArray().put(new JSONObject()
+                .put("id","food").put("name","Food").put("active",true)))
+            .put("products",new JSONArray()
+                .put(new JSONObject().put("id","p1").put("name","P1").put("categoryId","food").put("active",true)
+                    .put("basePrice","50.00").put("takeawayAdjustment","2.00").put("takeawaySurchargeEnabled",true)
+                    .put("modifierGroupIds",new JSONArray().put("milk")))
+                .put(new JSONObject().put("id","plain").put("name","Plain").put("categoryId","food").put("active",true)
+                    .put("basePrice","50.00").put("modifierGroupIds",new JSONArray())))
+            .put("combos",new JSONArray().put(new JSONObject()
+                .put("id","c1").put("name","Combo").put("active",true).put("basePrice","50.00")
+                .put("takeawayAdjustment","1.00").put("takeawaySurchargeEnabled",false)
+                .put("mainPoolId","main").put("addonPoolIds",new JSONArray().put("addon"))))
+            .put("comboPools",new JSONArray()
+                .put(comboPool("main","MAIN_COURSE"))
+                .put(comboPool("addon","ADDON")));
+        final JSONObject optionCenter=new JSONObject()
+            .put("sets",new JSONArray().put(new JSONObject()
+                .put("id","milk").put("name","Milk").put("required",true).put("selection","SINGLE")
+                .put("min",1).put("max",1).put("allowQuantities",false).put("active",true)
+                .put("options",new JSONArray()
+                    .put(new JSONObject().put("id","oat").put("name","Oat").put("active",true).put("priceAdjustment","2.00"))
+                    .put(new JSONObject().put("id","soy").put("name","Soy").put("active",true).put("priceAdjustment","3.00")))))
+            .put("productLinks",new JSONArray().put(new JSONObject()
+                .put("productId","p1").put("setId","milk").put("defaultOptionIds",new JSONArray().put("oat"))));
+        final JSONObject snapshot=new JSONObject()
+            .put("catalog",catalog).put("optionCenter",optionCenter)
+            .put("storeSettings",new JSONObject().put("currency","HKD").put("timezone","Asia/Hong_Kong"))
+            .put("businessDay",new JSONObject().put("cutoff","05:00"));
         return new JSONObject().put("schema","MFK_ADMIN_CONFIG_SYNC_V1").put("storeId","MF01")
             .put("revision",7).put("publishedAt",AT).put("adminFingerprint","ADMIN-7").put("fingerprint","fnv1a32:12345678")
-            .put("snapshot",fixture).toString();
+            .put("snapshot",snapshot).toString();
+    }
+
+    private static JSONObject comboPool(String id,String kind) throws Exception {
+        return new JSONObject().put("id",id).put("kind",kind).put("active",true)
+            .put("groups",new JSONArray().put(new JSONObject()
+                .put("id","g1").put("name","Group").put("required",true).put("min",1).put("max",1)
+                .put("bands",new JSONArray().put(new JSONObject()
+                    .put("id","b1").put("name","Band").put("active",true).put("priceStatus","READY").put("priceAdjustment","2.00")))
+                .put("choices",new JSONArray().put(new JSONObject()
+                    .put("id","ch1").put("choiceType","PRODUCT").put("productId","p1").put("bandId","b1")
+                    .put("label","P1").put("active",true).put("priceStatus","READY").put("priceAdjustment","1.00")))));
+    }
+
+    private static JSONObject comboChoice(String poolId,String optionId) throws Exception {
+        return new JSONObject()
+            .put("poolId",poolId).put("groupId","g1").put("subPoolId","b1").put("choiceId","ch1")
+            .put("choiceType","PRODUCT").put("productId","p1")
+            .put("optionSelections",new JSONArray().put(new JSONObject()
+                .put("optionSetId","milk").put("optionIds",new JSONArray().put(optionId))));
     }
 
     private static String tenderPolicy() throws Exception {
