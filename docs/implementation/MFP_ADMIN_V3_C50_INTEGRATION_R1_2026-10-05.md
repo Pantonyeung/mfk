@@ -1,6 +1,6 @@
 # MFK Admin V3 + C50 security integration R1
 
-Status: SOURCE_VERIFIED / PREPARE / NOT DEPLOYED
+Status: DEPLOYED / PUBLIC_IDENTITY_VERIFIED / PHYSICAL_NOT_VERIFIED
 
 Verified implementation checkpoint: `808f1e564a55936b15c2a0e70e4b3f478a8a8451`
 
@@ -43,10 +43,16 @@ Production source `c50c19aa88a9bdb3874c7513bb7f51493a9beb87` correctly delivered
 
 ## Remaining acceptance boundary
 
-- No production deployment was performed.
+- Production source `f862f50699a462988ac79127275416145362266c` was deployed to the existing `mfk-admin` service on 2026-10-05 at Cloudflare deployment time `2026-10-05T01:45:37.539Z`.
+- Cloudflare Version ID: `52d7fa7f-4e88-4880-a6b5-3169e2ed43fe` at 100% traffic. Previous deployment Version ID: `351cf28b-7c9c-4120-acba-747f137bc33e`.
+- Public `https://admin.morefunos.com/api/health` returned exact `sourceSha=f862f50699a462988ac79127275416145362266c`.
+- Public `/release.json` returned JSON release `v3admin-f862f50699a462988ac79127275416145362266c`, `configurationWritesEnabled=true`, `mode=ACCEPTANCE`, with `Cache-Control: no-store` and exact source header.
+- Public Admin shell returned V3 asset `/assets/index-Wd1yJHiA.js`, exact source header and no-store cache policy; bundle contains the V3 and freshness-gate markers.
+- Unauthenticated identity-session and canonical-active requests both returned `401` after deployment.
+- The exact deployed source is remotely recoverable on `origin/work/MFP-ADMIN-V3-C50-INTEGRATION-2026-10-05`; no main merge was performed.
 - No public Safari or physical-browser acceptance was performed because the Owner is away from the computer.
 - Product image upload remains visibly unbound; this candidate deliberately adds no new R2 bucket or media API.
-- Promotion requires a new exact-SHA Owner `PROMOTE` for the final candidate head.
+- Final merge and physical acceptance remain separate Owner decisions.
 
 ## Stop conditions
 

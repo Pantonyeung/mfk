@@ -1,6 +1,6 @@
 # MFK ADMIN V3 + C50 SECURITY INTEGRATION HANDOFF｜2026-10-05
 
-Status: SOURCE_VERIFIED / CONTROLLING FOR THIS CANDIDATE ONLY / NOT DEPLOYED
+Status: DEPLOYED / PUBLIC_IDENTITY_VERIFIED / PHYSICAL_NOT_VERIFIED
 
 Verified implementation checkpoint: `808f1e564a55936b15c2a0e70e4b3f478a8a8451`
 
@@ -27,7 +27,16 @@ Completed source evidence:
 - Keeta long-lived runtime and token auto-refresh modules have zero diff from C50.
 - V3 40/40 files and 587/587 tests green; V2 Admin 46/46 files and 354/354 tests green; typecheck, both builds and Wrangler dry-run green.
 
-Next action: report the final exact candidate SHA and stop. Deployment and public/physical acceptance require a new exact-SHA Owner `PROMOTE`.
+Deployment evidence:
+
+- Deployed source: `f862f50699a462988ac79127275416145362266c`
+- Cloudflare Version ID: `52d7fa7f-4e88-4880-a6b5-3169e2ed43fe` at 100% traffic
+- Rollback deployment Version ID: `351cf28b-7c9c-4120-acba-747f137bc33e`
+- Public health, release manifest, no-store shell, exact V3 bundle and unauthenticated `401` readback passed
+- Exact deployed source pushed to `origin/work/MFP-ADMIN-V3-C50-INTEGRATION-2026-10-05`
+- No main merge; no physical Safari/login/data-mutation acceptance
+
+Next action: Owner physical acceptance when available. Any source fix requires a new exact candidate and redeploy; final merge remains separately gated.
 
 Acceptance requires Category and Product UI source, server Draft save/readback, explicit publish/readback, release identity, cache replacement behavior and cookie-session reconstruction to be covered by automated evidence. Physical browser acceptance remains separate and must not be invented while the Owner is away from the computer.
 
