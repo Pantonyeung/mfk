@@ -1,0 +1,93 @@
+{
+  "kind": "documentation handoff archive",
+  "status": "LOCAL_TEST_NOT_DEPLOYED",
+  "repository": "Pantonyeung/mfk",
+  "documentation_base_sha": "4ebc70dcc1f1bb74647440e5658d364611fe2c2e",
+  "product_sources": {
+    "pr664": "b2b8be7c23998838f64bba221508cc79a71959d0",
+    "pr667": "57532e57997de6c3e00764b5a94fe98d7d6f8487",
+    "customer_review_only": "7ced1bb050681119668e5e868dca168abbd34551",
+    "customer_review_base": "ce790390d7683180792f88f77fad2bc96e28b2d1"
+  },
+  "hosting_decision": "PENDING_NOT_IMPLEMENTED",
+  "friendly_history_labels": "NOT_CAPTURED",
+  "file_count_including_inventory": 16,
+  "inventory_self_hash": "omitted to avoid a self-reference",
+  "files": [
+    {
+      "path": "demo/images/01-saved-soy-oat-122.jpg",
+      "bytes": 86093,
+      "sha256": "6e1a7c2c1bb76e4bff37e90547671c8df9189286210a5087e20878601dd46ff3"
+    },
+    {
+      "path": "demo/images/02-child-identity-and-gaps.jpg",
+      "bytes": 88504,
+      "sha256": "256cb98e181f513710b0b1071839e71f6cb179de294325040c76de9ec075561b"
+    },
+    {
+      "path": "demo/images/03-edited-quantity-preserved-183.jpg",
+      "bytes": 72543,
+      "sha256": "636ea1b84f4ab23622b9bcb65b0d26d32f31d5c1c5009def081414b96c21bd2e"
+    },
+    {
+      "path": "demo/MFP_COMBO_LOCAL_DEMO.html",
+      "bytes": 334381,
+      "sha256": "1d583cc92fb4fc9b1151d44f36e07b44356f60c224fa60dd8e7d1789d7074619"
+    },
+    {
+      "path": "demo/README.md",
+      "bytes": 2445,
+      "sha256": "0ba65ff7e22d077aac8570ec307a7e2a1339c073f4d63fa47ed94cb449b9cc8a"
+    },
+    {
+      "path": "HOSTING_DECISION.md",
+      "bytes": 3581,
+      "sha256": "1f567abb1e7cfdfbb6dc3a2a3c753fb6693b1c002b0843239783a128d820cb83"
+    },
+    {
+      "path": "implementation/COMBO_CATALOG_INTEGRATION.md",
+      "bytes": 6036,
+      "sha256": "592a0aa5c5c12b1dc3cb5423f997cdd33e1b6a7da380a8078b258a9e8ecabdd7"
+    },
+    {
+      "path": "implementation/COMBO_CHILD_OPTIONS.md",
+      "bytes": 7375,
+      "sha256": "14e0dc92dfac3657da5023de0a634db66a4ccd66e3315fb097a0834d5cef3c0d"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3879,
+      "sha256": "28b55b053aba9d445d8c4f4d0e74f404b69a3886be9d6b7d2912aabc029aa98f"
+    },
+    {
+      "path": "reviews/assets/customer-child-options-desktop.png",
+      "bytes": 154337,
+      "sha256": "e212c289fb34bcd2018e205199e1b7d86df0c2006da86016625099e105240f34"
+    },
+    {
+      "path": "reviews/assets/customer-child-options-jar.png",
+      "bytes": 128385,
+      "sha256": "5687f09ff25ee0cf7f930d0b261c3682e57279da16177898e86b6a10656283ba"
+    },
+    {
+      "path": "reviews/assets/customer-child-options-main.png",
+      "bytes": 97501,
+      "sha256": "5797675d101afdc381098670766ff4c8256ce015be21652d5d6116922d14ce68"
+    },
+    {
+      "path": "reviews/assets/customer-child-options-mobile.png",
+      "bytes": 98007,
+      "sha256": "dc0108d7f3f8ed7b6a892c9091d2cbb15141358e1ffc75835b54a0cf95a4a689"
+    },
+    {
+      "path": "reviews/COMBO_CATALOG_INSPECTION.md",
+      "bytes": 3948,
+      "sha256": "dd17b2b55aaee4597585516fe1b49a102b9b3bca7e4969d706c528cc1a1e6cd4"
+    },
+    {
+      "path": "reviews/CUSTOMER_CHILD_OPTIONS_7ced1bb.md",
+      "bytes": 4390,
+      "sha256": "e404127478723c156602ff8068c68a07268f77bb56980427abea87936a333a75"
+    }
+  ]
+}
