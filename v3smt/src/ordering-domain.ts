@@ -1,3 +1,5 @@
+import type {MfkAdminBrowserActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
+
 export type MfpOrderingSurface='MFP_PAD'|'MFP_MOBILE';
 export type MfpServiceMode='takeaway'|'dine-in';
 export type MfpDraftLineState='READY'|'INCOMPLETE'|'REVALIDATION_REQUIRED';
@@ -9,6 +11,21 @@ export interface MfpOrderingProjectionIdentity{
   readonly appliedSeq:number;
   readonly projectionHash:string;
   readonly appliedAt:string;
+}
+
+export type MfpOrderingPublishedIdentity=Readonly<Pick<MfkAdminBrowserActiveReadback,
+  'schema'|'storeId'|'revision'|'sourceRevision'|'publishedAt'|'adminFingerprint'|'fingerprint'|'sourceFingerprint'>
+  &{kind:'ADMIN_PUBLISHED_CONFIGURATION'}>;
+export type MfpOrderingCatalogSource=MfpOrderingProjectionIdentity|MfpOrderingPublishedIdentity;
+
+export function isMfpPublishedOrderingSource(source:MfpOrderingCatalogSource):source is MfpOrderingPublishedIdentity{
+  return 'kind' in source&&source.kind==='ADMIN_PUBLISHED_CONFIGURATION';
+}
+
+export function mfpOrderingSourceKey(source:MfpOrderingCatalogSource):string{
+  return isMfpPublishedOrderingSource(source)
+    ?JSON.stringify([source.kind,source.storeId,source.sourceFingerprint])
+    :JSON.stringify(['STORE_KERNEL_CHECKPOINT',source.storeId,source.port,source.schemaVersion,source.projectionHash]);
 }
 
 export interface MfpPublishedMoneyFact{
@@ -105,7 +122,7 @@ export interface MfpOrderingCombo{
 }
 
 export interface MfpOrderingCatalog{
-  readonly source:MfpOrderingProjectionIdentity;
+  readonly source:MfpOrderingCatalogSource;
   readonly categories:readonly MfpOrderingCategory[];
   readonly products:readonly MfpOrderingProduct[];
   readonly combos:readonly MfpOrderingCombo[];
@@ -147,7 +164,7 @@ export interface MfpOrderingDraftLine{
   readonly previewUnitMinor:number|null;
   readonly state:MfpDraftLineState;
   readonly issues:readonly string[];
-  readonly sourceProjection:MfpOrderingProjectionIdentity;
+  readonly sourceProjection:MfpOrderingCatalogSource;
 }
 
 export interface MfpOrderingDraft{

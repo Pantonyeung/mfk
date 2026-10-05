@@ -11,6 +11,8 @@ import {MfpCheckoutWorkspace} from './checkout-workspace.tsx';
 import {
   createMfpOrderingDomain,
   markMfpDraftForFormalRevalidation,
+  isMfpPublishedOrderingSource,
+  mfpOrderingSourceKey,
   mfpComboGroupKey,
   mfpSelectedComboChoices,
   type MfpComboChoiceInput,
@@ -186,8 +188,11 @@ function ProductGrid({products,mode,onProduct}:{
   }):<p className="mfp-empty-copy">呢個分類未有可用商品。</p>}</div>;
 }
 
-export function MfpOrderingWorkspace({surface,catalog,security,syncSnapshot,checkout,onDiningIntent,onCheckConnection}:{
+export interface MfpCatalogReadStatus{readonly reading:boolean;readonly lastError:string|null;readonly offline:boolean;}
+
+export function MfpOrderingWorkspace({surface,catalog,security,syncSnapshot,checkout,catalogReadStatus,onCatalogRefresh,onDiningIntent,onCheckConnection}:{
   surface:MfpOrderingSurface;catalog:MfpOrderingCatalog|null;security:MfpSecurityPort;syncSnapshot:MfpSyncSnapshot;
+  catalogReadStatus?:MfpCatalogReadStatus;onCatalogRefresh?:()=>void;
   checkout?:MfpCheckoutRuntimeBinding;onDiningIntent?:(intent:MfpNormalizedOrderingIntent)=>void;onCheckConnection?:()=>void;
 }){
   const domain=useMemo(()=>catalog?createMfpOrderingDomain(catalog):null,[catalog]);
@@ -204,7 +209,7 @@ export function MfpOrderingWorkspace({surface,catalog,security,syncSnapshot,chec
   const [checkoutSnapshot,setCheckoutSnapshot]=useState<MfpCheckoutSnapshot|null>(null);
   const activeCheckoutSession=useRef<MfpCheckoutSession|null>(null);
   const lineSequence=useRef(0);
-  const priorProjection=useRef(catalog?.source.projectionHash??null);
+  const priorSource=useRef(catalog?mfpOrderingSourceKey(catalog.source):null);
   const securitySnapshot=security.getSnapshot();
   const canDraft=isMfpFrontlineSessionEligible(securitySnapshot);
   useEffect(()=>()=>{activeCheckoutSession.current=null;},[]);
@@ -216,16 +221,17 @@ export function MfpOrderingWorkspace({surface,catalog,security,syncSnapshot,chec
 
   useEffect(()=>{
     if(!domain||!catalog)return;
-    if(priorProjection.current&&priorProjection.current!==catalog.source.projectionHash){
+    const sourceKey=mfpOrderingSourceKey(catalog.source);
+    if(priorSource.current&&priorSource.current!==sourceKey){
       setDraft(current=>domain.reconcile(current,catalog));
       setHeldDraft(current=>current?domain.reconcile(current,catalog):null);
     }
-    priorProjection.current=catalog.source.projectionHash;
+    priorSource.current=sourceKey;
     if(!catalog.categories.some(category=>category.id===selectedCategoryId))setSelectedCategoryId(catalog.categories[0]?.id??'');
   },[catalog,domain,selectedCategoryId]);
 
   if(!catalog||!domain)return <section className="mfp-ordering-unavailable" data-ordering-surface={surface}>
-    <MfpUnavailableState title="菜單尚未接駁" description="未取得門店已發布菜單，暫時未能點單。請檢查連線及門店設定。" code={syncSnapshot.lastError??"MFP_MENU_PROJECTION_UNAVAILABLE"} onCheckConnection={onCheckConnection}/>
+    <MfpUnavailableState title="菜單尚未接駁" description="未取得門店已發布菜單，暫時未能點單。請檢查連線及門店設定。" code={catalogReadStatus?(catalogReadStatus.lastError??'MFP_ADMIN_CATALOG_READ_UNAVAILABLE'):(syncSnapshot.lastError??'MFP_MENU_PROJECTION_UNAVAILABLE')} onRetry={onCatalogRefresh} onCheckConnection={onCheckConnection}/>
   </section>;
 
   const products=catalog.products.filter(product=>product.categoryId===selectedCategoryId);
@@ -320,7 +326,11 @@ export function MfpOrderingWorkspace({surface,catalog,security,syncSnapshot,chec
     }}/>;
   }
   const cart=<MfpCartDraft domain={domain} catalog={catalog} draft={draft} heldDraft={heldDraft} canDraft={canDraft} onChange={setDraft} onHeldDraft={setHeldDraft} onEdit={editLine} onCheckout={startCheckout} onDining={onDiningIntent}/>;
-  const status=<div className="mfp-ordering-status"><span className={syncSnapshot.state==='OFFLINE'?'offline':''}>{freshness(syncSnapshot)}</span><span>{canDraft?`店員：${securitySnapshot.session?.displayName}`:'只讀模式 · 未有可用店員登入'}</span></div>;
+  const publishedSource=isMfpPublishedOrderingSource(catalog.source)?catalog.source:null;
+  const publishedStatus=catalogReadStatus?.offline?'離線 · 使用已讀取菜單':catalogReadStatus?.reading?'正在讀取已發布菜單':catalogReadStatus?.lastError?'菜單更新失敗 · 保留上次菜單':'門店已發布菜單';
+  const status=<div className="mfp-ordering-status"><span className={(publishedSource?catalogReadStatus?.offline:syncSnapshot.state==='OFFLINE')?'offline':''}>
+    {publishedSource?publishedStatus:freshness(syncSnapshot)}{publishedSource?<>{' · '}<time dateTime={publishedSource.publishedAt}>{new Date(publishedSource.publishedAt).toLocaleString('zh-HK',{timeZone:'Asia/Hong_Kong',hour12:false})}</time></>:null}
+  </span>{catalogReadStatus?.lastError&&onCatalogRefresh?<button type="button" onClick={onCatalogRefresh}>重新讀取</button>:null}<span>{canDraft?`店員：${securitySnapshot.session?.displayName}`:'只讀模式 · 未有可用店員登入'}</span></div>;
   const categories=<nav className="mfp-ordering-categories" aria-label="商品分類">{catalog.categories.map(category=><button type="button" key={category.id} aria-pressed={category.id===selectedCategoryId} className={category.id===selectedCategoryId?'active':''} onClick={()=>setSelectedCategoryId(category.id)}>{category.label}</button>)}</nav>;
   const combos=catalog.combos.length?<section className="mfp-combo-strip"><header><b>套餐</b><span>選項以門店已發布菜單為準</span></header><div>{catalog.combos.map(combo=><button type="button" key={combo.id} disabled={!combo.sellable||!combo.priceReady} onClick={()=>setEditor({kind:'combo',comboId:combo.id})}><b>{combo.name}</b><span>{combo.publishedBasePrice?formatMoney(combo.publishedBasePrice.amountMinor):'價錢未準備'}</span></button>)}</div></section>:null;
 
