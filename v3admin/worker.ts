@@ -4,6 +4,7 @@ import {MFK_ADMIN_REFUND_SCHEMA,validateAdminRefundEvent} from '../contracts/adm
 import {KeetaRuntimeStore} from './keeta-runtime.ts';
 import {CustomerRuntimeStore} from './customer-runtime.ts';
 import {createNativeConfigProjection} from '../contracts/native-config-projection-v1.ts';
+import {MFK_ADMIN_BROWSER_ACTIVE_READBACK_SCHEMA} from '../contracts/admin-browser-active-readback-v1.ts';
 export {KeetaRuntimeStore,CustomerRuntimeStore};
 
 const JSON_HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store'};
@@ -131,6 +132,7 @@ function moneyLabel(minor){
 
 const ADMIN_BROWSER_PRIVATE_KEY=/(?:pinVerifier|hashHex|saltHex|credential(?:Hash)?|providerSecret(?:s)?|adminSecret(?:s)?|password|privateKey|apiKey|accessToken|refreshToken)/i;
 export function browserSafeAdminActiveReadback(active){
+  const canonical=validateMfkAdminConfigEnvelope(active);
   const project=value=>{
     if(Array.isArray(value))return value.map(project);
     if(!value||typeof value!=='object')return value;
@@ -141,7 +143,17 @@ export function browserSafeAdminActiveReadback(active){
     }
     return output;
   };
-  return project(active);
+  return Object.freeze({
+    schema:MFK_ADMIN_BROWSER_ACTIVE_READBACK_SCHEMA,
+    storeId:canonical.storeId,
+    revision:canonical.revision,
+    sourceRevision:canonical.revision,
+    publishedAt:canonical.publishedAt,
+    adminFingerprint:canonical.adminFingerprint,
+    fingerprint:canonical.fingerprint,
+    sourceFingerprint:canonical.fingerprint,
+    snapshot:project(canonical.snapshot),
+  });
 }
 
 
