@@ -31,6 +31,7 @@ test('customer production network is isolated to the authorized cloud runtime an
   assert.match(cloud,/\/api\/customer\//);
   assert.match(cloud,/\bfetch\s*\(/);
   assert.doesNotMatch(cloud,/\bWebSocket\b|\bXMLHttpRequest\b|\baxios\b|\bsetInterval\s*\(|new\s+Worker\s*\(/);
+  assert.doesNotMatch(cloud,/async function waitOrder|waitOrder\s*\(/);
   assert.doesNotMatch(nonCloud,/\bfetch\s*\(|\bWebSocket\b|\bXMLHttpRequest\b|\baxios\b/);
   for(const pattern of[
     /from\s+['"][^'"]*v2local/,

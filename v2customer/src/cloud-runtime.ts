@@ -133,19 +133,6 @@ async function waitQuote(requestIdValue:string):Promise<CustomerQuoteSnapshot>{
   throw new Error('店舖暫時未完成報價，請稍後再試');
 }
 
-async function waitOrder(submissionId:string):Promise<CustomerCommandResult>{
-  for(let attempt=0;attempt<48;attempt++){
-    if(attempt>0)await sleep(250);
-    const {response,body}=await jsonFetch('/api/customer/orders/readback?storeId='+STORE_ID+'&submissionId='+encodeURIComponent(submissionId));
-    if(response.ok){
-      const result=commandFromReadback(body);
-      if(result.state!=='UNKNOWN')return result;
-    }else if(response.status!==404){
-      return{state:'UNKNOWN',message:String(body.code||'暫時未能讀回訂單結果')};
-    }
-  }
-  return{state:'UNKNOWN',readbackCode:'PENDING',message:'店舖已收到落單要求，確認仍在處理；請查詢原本提交結果。'};
-}
 
 export async function uploadCustomerPaymentEvidence(file:File):Promise<{evidenceRef:string}>{
   if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('付款截圖只支援 JPG、PNG 或 WebP');
@@ -221,7 +208,11 @@ export function createCloudCustomerRuntimePort():CustomerRuntimePort{
         },5000);
         if(response.status===409)return{state:'FAILED',message:String(body.code||'提交身份衝突')};
         if(!response.ok&&response.status!==202)return{state:'FAILED',message:String(body.code||'未能提交訂單')};
-        return waitOrder(intent.submissionId);
+        return{
+          state:'UNKNOWN',
+          readbackCode:'PENDING',
+          message:'店舖已收到落單要求；請沿用原本提交身份讀回結果，系統唔會固定輪詢或自動重送。',
+        };
       }catch{
         return{state:'UNKNOWN',message:'落單要求可能已送出；系統會先讀回原本結果，請勿重複提交。'};
       }
