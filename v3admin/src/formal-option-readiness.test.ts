@@ -20,13 +20,13 @@ function source():any{
 function context(snapshot:any){
   const canonical=createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a27',snapshot});
   const draft:V3FormalAdminDraft={schema:'MFK_ADMIN_DRAFT_V1',storeId:'MF01',draftId:'d1',baseFingerprint:canonical.fingerprint,basePublishedAt:canonical.publishedAt,draftRevision:7,snapshot,updatedAt:canonical.publishedAt,updatedByStaffId:'owner'};
-  return {storeId:'MF01',sessionToken:'synthetic',canonical,draft};
+  return {storeId:'MF01',canonical,draft};
 }
 function rename(snapshot:any){
   const center=readFormalOptionCenter(snapshot);
   return replaceFormalOptionSet(snapshot,{...center.sets[0],name:'Renamed'},['p1']);
 }
-function page(ctx:ReturnType<typeof context>,client:QueryClient){return React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,ctx,React.createElement(FormalPublishPage,{onNavigate:()=>{}})));}
+function page(ctx:ReturnType<typeof context>,client:QueryClient){return React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{...ctx,sessionIdentity:'synthetic'},React.createElement(FormalPublishPage,{onNavigate:()=>{}})));}
 function mockPublish(){const fetcher=vi.fn(async()=>new Response(JSON.stringify({state:'PUBLISHED'})));vi.stubGlobal('fetch',fetcher);return fetcher;}
 afterEach(()=>vi.unstubAllGlobals());
 

@@ -5,7 +5,6 @@ export interface V3AdminScopeContext{
   readonly storeId:string;
   readonly role:string;
   readonly scope:string;
-  readonly permissions:readonly string[];
 }
 
 export function scopeFromSession(session:V3AdminSession):V3AdminScopeContext{
@@ -13,6 +12,5 @@ export function scopeFromSession(session:V3AdminSession):V3AdminScopeContext{
     storeId:MFK_ADMIN_CONFIG_STORE_ID,
     role:session.role,
     scope:session.scope,
-    permissions:session.permissions,
   });
 }

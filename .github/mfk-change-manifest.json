@@ -15,6 +15,8 @@
     "docs/implementation/MFP_ADMIN_V3_C50_INTEGRATION_R1_2026-10-05.md",
     "integrations/v3-linked-client.ts",
     "integrations/v3-linked-test.ts",
+    "v2admin/src/admin-cookie-read-authority.test.ts",
+    "v2admin/worker.ts",
     "v2admin/wrangler.jsonc",
     "v3admin/**"
   ],

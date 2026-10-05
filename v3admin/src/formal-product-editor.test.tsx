@@ -49,7 +49,7 @@ async function setup(snapshot=source(),productId:string|null='p1',page=false){
     }
     throw new Error('Unexpected fixture request');
   });vi.stubGlobal('fetch',fetcher);
-  const render=(id=productId,key='first')=><QueryClientProvider client={client}><V3FormalDraftProvider canonical={canonical} storeId="MF01" sessionToken="synthetic">{page?<FormalModifiersPage/>:<FormalProductEditor key={key} productId={id} onClose={onClose}/>}</V3FormalDraftProvider></QueryClientProvider>;
+  const render=(id=productId,key='first')=><QueryClientProvider client={client}><V3FormalDraftProvider canonical={canonical} storeId="MF01" sessionIdentity="synthetic">{page?<FormalModifiersPage/>:<FormalProductEditor key={key} productId={id} onClose={onClose}/>}</V3FormalDraftProvider></QueryClientProvider>;
   let tree!:ReturnType<typeof create>;await act(async()=>{tree=create(render());});mounted.push({tree,client});
   return {tree,client,onClose,fetcher,requests,get current(){return current;},set current(value){current=value;},render};
 }
@@ -244,7 +244,7 @@ describe('in-flight draft read and session integrity',()=>{
     const s=await setup();let resolve!:(r:Response)=>void;s.fetcher.mockImplementation(()=>new Promise(done=>resolve=done));
     let pending:any;await act(async()=>{pending=button(s.tree,'儲存正式草稿').props.onClick();await Promise.resolve();});
     const canonical=createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a27',snapshot:source()});
-    await act(async()=>s.tree.update(<QueryClientProvider client={s.client}><V3FormalDraftProvider key='new-session' canonical={canonical} storeId='MF01' sessionToken='new-synthetic'><FormalProductEditor productId='p1' onClose={s.onClose}/></V3FormalDraftProvider></QueryClientProvider>));
+    await act(async()=>s.tree.update(<QueryClientProvider client={s.client}><V3FormalDraftProvider key='new-session' canonical={canonical} storeId='MF01' sessionIdentity='new-synthetic'><FormalProductEditor productId='p1' onClose={s.onClose}/></V3FormalDraftProvider></QueryClientProvider>));
     await act(async()=>{resolve(new Response(JSON.stringify({...s.current,draftRevision:4})));await pending;});
     expect(s.client.getQueryData(v3FormalDraftQueryKey('MF01'))).toEqual(s.current);expect(s.onClose).not.toHaveBeenCalled();
   });

@@ -15,7 +15,7 @@ const snapshot=()=>({
 });
 const envelope=(value:Record<string,unknown>=snapshot())=>createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T05:00:00.000Z',adminFingerprint:'fnv1a32:5dabb5d9',snapshot:value});
 function serve(value:unknown,status=200){const fetcher=vi.fn(async()=>new Response(JSON.stringify(value),{status}));vi.stubGlobal('fetch',fetcher);return fetcher;}
-const prepare=()=>prepareV3BusinessConfigurationExtract({storeId:'MF01',sessionToken:'session-only-for-existing-read'});
+const prepare=()=>prepareV3BusinessConfigurationExtract({storeId:'MF01'});
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('selected canonical business configuration extract',()=>{
@@ -27,7 +27,7 @@ describe('selected canonical business configuration extract',()=>{
     expect(url).toBe('/api/admin-browser/active?storeId=MF01');
     expect(init).toMatchObject({method:'GET',cache:'no-store',credentials:'include'});
     expect(init.body).toBeUndefined();
-    expect(new Headers(init.headers).get('x-mfk-admin-session')).toBe('session-only-for-existing-read');
+    expect(new Headers(init.headers).get('x-mfk-admin-session')).toBeNull();
     expect(result.artifactKind).toBe('selected business configuration extract');
     expect(result.sections).toEqual(Object.fromEntries(Object.entries(active.snapshot).filter(([key])=>['catalog','optionCenter','logicalPrinters','printTemplates','printRules','printTemplateCatalog','printTemplateProfile'].includes(key))));
     expect(JSON.stringify(active)).toBe(before);
@@ -146,10 +146,10 @@ describe('selected canonical business configuration extract',()=>{
   ])('rejects missing/invalid identity, preview or draft confusion',async make=>{
     serve(make());await expect(prepare()).rejects.toThrow();
   });
-  it('does not read without authenticated store context',async()=>{
+  it('does not read without a valid non-preview store context',async()=>{
     const fetcher=serve(envelope());
-    await expect(prepareV3BusinessConfigurationExtract({storeId:'MF01',sessionToken:''})).rejects.toThrow('SESSION_REQUIRED');
-    await expect(prepareV3BusinessConfigurationExtract({storeId:'PREVIEW',sessionToken:'s'})).rejects.toThrow('PREVIEW');
+    await expect(prepareV3BusinessConfigurationExtract({storeId:''})).rejects.toThrow('BUSINESS_EXTRACT_PREVIEW_OR_STORE_INVALID');
+    await expect(prepareV3BusinessConfigurationExtract({storeId:'PREVIEW'})).rejects.toThrow('BUSINESS_EXTRACT_PREVIEW_OR_STORE_INVALID');
     expect(fetcher).not.toHaveBeenCalled();
   });
   it('never echoes excluded values from provider or nested-field rejection errors',async()=>{

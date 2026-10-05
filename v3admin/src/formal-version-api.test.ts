@@ -20,7 +20,8 @@ describe('Admin V3 formal version API',()=>{
       expect(String(input)).toContain('/api/admin-browser/versions?storeId=MF01');
       expect(init?.method).toBe('GET');
       expect(init?.cache).toBe('no-store');
-      expect(new Headers(init?.headers).get('x-mfk-admin-session')).toBe('session-token');
+      expect(new Headers(init?.headers).get('x-mfk-admin-session')).toBeNull();
+      expect(init?.credentials).toBe('include');
       return new Response(JSON.stringify({
         schema:'MFK_ADMIN_VERSION_LIST_V1',
         storeId:'MF01',
@@ -32,7 +33,7 @@ describe('Admin V3 formal version API',()=>{
         ],
       }),{status:200,headers:{'content-type':'application/json'}});
     }));
-    const result=await readV3FormalVersions({storeId:'MF01',sessionToken:'session-token'});
+    const result=await readV3FormalVersions({storeId:'MF01'});
     expect(result.historyCompleteness).toBe('FORWARD_ONLY');
     expect(result.versions.map(version=>version.state)).toEqual(['ACTIVE','ARCHIVED']);
   });
@@ -42,7 +43,8 @@ describe('Admin V3 formal version API',()=>{
     const fetchMock=vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
       expect(String(input)).toContain('/api/admin-browser/versions/rollback?storeId=MF01');
       expect(init?.method).toBe('POST');
-      expect(new Headers(init?.headers).get('x-mfk-admin-session')).toBe('session-token');
+      expect(new Headers(init?.headers).get('x-mfk-admin-session')).toBeNull();
+      expect(init?.credentials).toBe('include');
       const body=JSON.parse(String(init?.body));
       expect(body).toEqual({
         operationId:'op-1',
@@ -63,7 +65,6 @@ describe('Admin V3 formal version API',()=>{
     vi.stubGlobal('fetch',fetchMock);
     const result=await rollbackV3FormalVersion({
       storeId:'MF01',
-      sessionToken:'session-token',
       canonical:active,
       targetFingerprint:'fp-8',
       reason:'回復到上一個已確認版本',
@@ -76,7 +77,6 @@ describe('Admin V3 formal version API',()=>{
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({code:'ADMIN_ROLLBACK_BASE_CONFLICT'}),{status:409,headers:{'content-type':'application/json'}})));
     await expect(rollbackV3FormalVersion({
       storeId:'MF01',
-      sessionToken:'session-token',
       canonical:canonical(),
       targetFingerprint:'fp-8',
       reason:'回復',
@@ -92,6 +92,6 @@ describe('Admin V3 formal version API',()=>{
       historyCompleteness:'FORWARD_ONLY',
       versions:[{revision:8,publishedAt:'bad-time',fingerprint:'fp-8',adminFingerprint:'a',state:'ARCHIVED'}],
     }),{status:200,headers:{'content-type':'application/json'}})));
-    await expect(readV3FormalVersions({storeId:'MF01',sessionToken:'session-token'})).rejects.toThrow('V3_ADMIN_VERSION_LIST_INVALID');
+    await expect(readV3FormalVersions({storeId:'MF01'})).rejects.toThrow('V3_ADMIN_VERSION_LIST_INVALID');
   });
 });

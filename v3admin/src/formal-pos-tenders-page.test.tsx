@@ -46,7 +46,7 @@ describe('POS tender configuration UI',()=>{
     const snapshot={catalog:{products:[]}},client=new QueryClient();
     const canonical=createMfkAdminConfigEnvelope({storeId:'MF01',revision:1,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a1',snapshot});
     client.setQueryData(v3FormalDraftQueryKey('MF01'),{schema:'MFK_ADMIN_DRAFT_V1',storeId:'MF01',draftId:'d1',baseFingerprint:canonical.fingerprint,basePublishedAt:canonical.publishedAt,draftRevision:1,snapshot,updatedAt:canonical.publishedAt,updatedByStaffId:'owner'});
-    const html=renderToStaticMarkup(<QueryClientProvider client={client}><V3FormalDraftProvider canonical={canonical} storeId="MF01" sessionToken="test"><FormalPublishPage onNavigate={vi.fn()}/></V3FormalDraftProvider></QueryClientProvider>);
+  const html=renderToStaticMarkup(<QueryClientProvider client={client}><V3FormalDraftProvider canonical={canonical} storeId="MF01" sessionIdentity="test"><FormalPublishPage onNavigate={vi.fn()}/></V3FormalDraftProvider></QueryClientProvider>);
     expect(html).toContain('POS_TENDER_POLICY_REQUIRED');
     expect(html).toContain('<button type="button">前往 POS 收款方式</button>');
     expect(html).not.toContain('href="/admin/store/pos-tenders"');

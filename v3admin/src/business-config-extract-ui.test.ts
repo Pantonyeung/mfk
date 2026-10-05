@@ -10,7 +10,7 @@ import {AdminShell} from './admin-shell.tsx';
 import {prepareV3BusinessConfigurationExtract} from './business-config-extract.ts';
 const config=(name:string)=>({catalog:{products:[{id:'p1',name}],combos:[]},optionCenter:{},logicalPrinters:[],printTemplates:{},printRules:{}});
 const canonical=(name:string)=>createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-distinct',snapshot:config(name)});
-async function fixture(){vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(canonical('published live')))));return prepareV3BusinessConfigurationExtract({storeId:'MF01',sessionToken:'fixture-session'});}
+async function fixture(){vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(canonical('published live')))));return prepareV3BusinessConfigurationExtract({storeId:'MF01'});}
 function setup(){vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const make=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:local-test'),revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});return {make,revoke};}
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 
@@ -32,7 +32,7 @@ describe('explicit business extract preparation and download',()=>{
     const source=canonical('legacy canonical only');
     const active=createMfkAdminConfigEnvelope({...source,snapshot:{catalog:source.snapshot.catalog}});
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(active))));
-    const artifact=await prepareV3BusinessConfigurationExtract({storeId:'MF01',sessionToken:'synthetic'});
+    const artifact=await prepareV3BusinessConfigurationExtract({storeId:'MF01'});
     setup();const prepare=vi.fn(async()=>artifact);let tree:ReturnType<typeof create>;
     await act(async()=>{tree=create(React.createElement(BusinessConfigurationExtractControl,{sourceKey:'one',prepare}));});
     try{
@@ -83,7 +83,7 @@ describe('explicit business extract preparation and download',()=>{
     const fetcher=vi.fn(async()=>new Response(JSON.stringify(canonical('fresh canonical only'))));vi.stubGlobal('fetch',fetcher);
     let formal!:ReturnType<typeof useV3FormalDraft>,tree:ReturnType<typeof create>;
     function Probe(){formal=useV3FormalDraft();return null;}
-    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionToken:'test-session',canonical:cached},React.createElement(Probe))));});
+    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionIdentity:'test-session',canonical:cached},React.createElement(Probe))));});
     try{
       expect(formal.workingSnapshot).toEqual(config('UNPUBLISHED MUTABLE DRAFT'));
       const result=await formal.prepareBusinessConfigurationExtract();expect(result.sections.catalog).toEqual(config('fresh canonical only').catalog);

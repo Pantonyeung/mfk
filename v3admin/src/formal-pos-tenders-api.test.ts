@@ -17,18 +17,18 @@ describe('POS tender policy in the existing formal API',()=>{
       requests.push({url:String(url),init,body:JSON.parse(String(init.body))});
       return new Response(JSON.stringify(init.method==='PUT'?saved:{state:'PUBLISHED'}),{status:200});
     }));
-    const result=await putV3FormalDraft({storeId:'MF01',sessionToken:'test-session',canonical:active,currentDraft:null,snapshot});
-    await publishV3FormalDraft({storeId:'MF01',sessionToken:'test-session',canonical:active,draft:result});
+    const result=await putV3FormalDraft({storeId:'MF01',canonical:active,currentDraft:null,snapshot});
+    await publishV3FormalDraft({storeId:'MF01',canonical:active,draft:result});
     expect(requests.map(row=>row.url)).toEqual(['/api/admin-browser/draft?storeId=MF01','/api/admin-browser/draft/publish?storeId=MF01']);
     expect(requests[0].body).toEqual({baseFingerprint:active.fingerprint,basePublishedAt:active.publishedAt,snapshot});
     expect(requests[1].body).toEqual({draftId:'draft-1',expectedDraftRevision:3});
-    expect(requests.every(row=>new Headers(row.init.headers).get('x-mfk-admin-session')==='test-session')).toBe(true);
+    expect(requests.every(row=>new Headers(row.init.headers).get('x-mfk-admin-session')===null)).toBe(true);
     expect(requests.every(row=>row.init.credentials==='include')).toBe(true);
   });
 
   it.each([{}, {posTenders:null}, {posTenders:{schema:'MFK_POS_TENDER_POLICY_V1',revision:Infinity,tenders:[]}}])('blocks missing/malformed publication before fetch',async snapshot=>{
     const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    await expect(publishV3FormalDraft({storeId:'MF01',sessionToken:'test-session',canonical:canonical({catalog:{products:[]}}),draft:draft(snapshot)})).rejects.toThrow('POS_TENDER_POLICY');
+    await expect(publishV3FormalDraft({storeId:'MF01',canonical:canonical({catalog:{products:[]}}),draft:draft(snapshot)})).rejects.toThrow('POS_TENDER_POLICY');
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -36,8 +36,8 @@ describe('POS tender policy in the existing formal API',()=>{
     const snapshot=initial(), rows=readFormalPosTenders(snapshot).tenders;
     const latest=writeFormalPosTenders(snapshot,1,rows.map(row=>({...row,enabled:false})));
     const active=canonical(latest),fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    await expect(putV3FormalDraft({storeId:'MF01',sessionToken:'s',canonical:active,currentDraft:null,snapshot})).rejects.toThrow('POS_TENDER_POLICY_REVISION_ROLLBACK');
-    await expect(publishV3FormalDraft({storeId:'MF01',sessionToken:'s',canonical:active,draft:draft(snapshot)})).rejects.toThrow('POS_TENDER_POLICY_REVISION_ROLLBACK');
+    await expect(putV3FormalDraft({storeId:'MF01',canonical:active,currentDraft:null,snapshot})).rejects.toThrow('POS_TENDER_POLICY_REVISION_ROLLBACK');
+    await expect(publishV3FormalDraft({storeId:'MF01',canonical:active,draft:draft(snapshot)})).rejects.toThrow('POS_TENDER_POLICY_REVISION_ROLLBACK');
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -48,6 +48,6 @@ describe('POS tender policy in the existing formal API',()=>{
       expect(JSON.parse(String(init.body)).expectedDraftRevision).toBe(3);
       return new Response(JSON.stringify({code:'ADMIN_DRAFT_REVISION_CONFLICT'}),{status:409});
     }));
-    await expect(putV3FormalDraft({storeId:'MF01',sessionToken:'s',canonical:canonical(snapshot),currentDraft:current,snapshot:next})).rejects.toMatchObject({status:409,code:'ADMIN_DRAFT_REVISION_CONFLICT'});
+    await expect(putV3FormalDraft({storeId:'MF01',canonical:canonical(snapshot),currentDraft:current,snapshot:next})).rejects.toMatchObject({status:409,code:'ADMIN_DRAFT_REVISION_CONFLICT'});
   });
 });

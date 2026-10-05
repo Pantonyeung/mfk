@@ -5,6 +5,7 @@ import type {MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.
 import {v3AdminCanonicalQueryKey} from './canonical.ts';
 import {prepareV3BusinessConfigurationExtract,type V3BusinessConfigurationExtract} from './business-config-extract.ts';
 import {assertFormalPosTenderTransition,hasFormalPosTenders} from './formal-pos-tenders.ts';
+import {fetchWithV3AdminSessionReadback} from './auth.ts';
 
 export interface V3FormalAdminVersionSummary{
   readonly revision:number;
@@ -58,11 +59,8 @@ async function parseResponse(response:Response){
   if(!response.ok)throw new V3FormalDraftHttpError(response.status,body);
   return body;
 }
-function authHeaders(sessionToken:string,withJson=false){
-  return {
-    'x-mfk-admin-session':sessionToken,
-    ...(withJson?{'content-type':'application/json'}:{}),
-  };
+function authHeaders(withJson=false):HeadersInit{
+  return withJson?{'content-type':'application/json'}:{};
 }
 function validateDraft(value:unknown):V3FormalAdminDraft{
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('V3_ADMIN_DRAFT_INVALID');
@@ -86,12 +84,11 @@ export function v3FormalDraftQueryKey(storeId:string){
   return ['mfk','admin-v3','formal-draft',storeId] as const;
 }
 
-export async function readV3FormalDraft(input:{storeId:string;sessionToken:string}):Promise<V3FormalAdminDraft|null>{
-  const response=await fetch(endpoint('/api/admin-browser/draft',input.storeId),{
+export async function readV3FormalDraft(input:{storeId:string}):Promise<V3FormalAdminDraft|null>{
+  const response=await fetchWithV3AdminSessionReadback(endpoint('/api/admin-browser/draft',input.storeId),{
     method:'GET',
     cache:'no-store',
-    credentials:'include',
-    headers:authHeaders(input.sessionToken),
+    headers:authHeaders(),
   });
   if(response.status===404){
     const body=await response.json().catch(()=>({})) as Record<string,unknown>;
@@ -103,7 +100,6 @@ export async function readV3FormalDraft(input:{storeId:string;sessionToken:strin
 
 export async function putV3FormalDraft(input:{
   storeId:string;
-  sessionToken:string;
   canonical:MfkAdminConfigEnvelope;
   currentDraft:V3FormalAdminDraft|null;
   snapshot:Record<string,unknown>;
@@ -120,32 +116,29 @@ export async function putV3FormalDraft(input:{
     snapshot:input.snapshot,
   };
   if(input.currentDraft)payload.expectedDraftRevision=input.currentDraft.draftRevision;
-  const response=await fetch(endpoint('/api/admin-browser/draft',input.storeId),{
+  const response=await fetchWithV3AdminSessionReadback(endpoint('/api/admin-browser/draft',input.storeId),{
     method:'PUT',
-    credentials:'include',
-    headers:authHeaders(input.sessionToken,true),
+    headers:authHeaders(true),
     body:JSON.stringify(payload),
   });
   return validateDraft(await parseResponse(response));
 }
 
-export async function deleteV3FormalDraft(input:{storeId:string;sessionToken:string;draft:V3FormalAdminDraft}){
-  const response=await fetch(endpoint('/api/admin-browser/draft',input.storeId),{
+export async function deleteV3FormalDraft(input:{storeId:string;draft:V3FormalAdminDraft}){
+  const response=await fetchWithV3AdminSessionReadback(endpoint('/api/admin-browser/draft',input.storeId),{
     method:'DELETE',
-    credentials:'include',
-    headers:authHeaders(input.sessionToken,true),
+    headers:authHeaders(true),
     body:JSON.stringify({draftId:input.draft.draftId,expectedDraftRevision:input.draft.draftRevision}),
   });
   return parseResponse(response);
 }
 
-export async function publishV3FormalDraft(input:{storeId:string;sessionToken:string;canonical:MfkAdminConfigEnvelope;draft:V3FormalAdminDraft}){
+export async function publishV3FormalDraft(input:{storeId:string;canonical:MfkAdminConfigEnvelope;draft:V3FormalAdminDraft}){
   assertFormalPosTenderTransition(input.canonical.snapshot as Record<string,unknown>,input.draft.snapshot);
   assertFormalOptionReadiness(input.draft.snapshot);
-  const response=await fetch(endpoint('/api/admin-browser/draft/publish',input.storeId),{
+  const response=await fetchWithV3AdminSessionReadback(endpoint('/api/admin-browser/draft/publish',input.storeId),{
     method:'POST',
-    credentials:'include',
-    headers:authHeaders(input.sessionToken,true),
+    headers:authHeaders(true),
     body:JSON.stringify({draftId:input.draft.draftId,expectedDraftRevision:input.draft.draftRevision}),
   });
   return parseResponse(response);
@@ -177,28 +170,25 @@ function validateVersionList(value:unknown):V3FormalAdminVersionList{
   return {...row,versions} as unknown as V3FormalAdminVersionList;
 }
 
-export async function readV3FormalVersions(input:{storeId:string;sessionToken:string}):Promise<V3FormalAdminVersionList>{
-  const response=await fetch(endpoint('/api/admin-browser/versions',input.storeId),{
+export async function readV3FormalVersions(input:{storeId:string}):Promise<V3FormalAdminVersionList>{
+  const response=await fetchWithV3AdminSessionReadback(endpoint('/api/admin-browser/versions',input.storeId),{
     method:'GET',
     cache:'no-store',
-    credentials:'include',
-    headers:authHeaders(input.sessionToken),
+    headers:authHeaders(),
   });
   return validateVersionList(await parseResponse(response));
 }
 
 export async function rollbackV3FormalVersion(input:{
   storeId:string;
-  sessionToken:string;
   canonical:MfkAdminConfigEnvelope;
   targetFingerprint:string;
   reason:string;
   operationId:string;
 }):Promise<Record<string,unknown>>{
-  const response=await fetch(endpoint('/api/admin-browser/versions/rollback',input.storeId),{
+  const response=await fetchWithV3AdminSessionReadback(endpoint('/api/admin-browser/versions/rollback',input.storeId),{
     method:'POST',
-    credentials:'include',
-    headers:authHeaders(input.sessionToken,true),
+    headers:authHeaders(true),
     body:JSON.stringify({
       operationId:input.operationId,
       targetFingerprint:input.targetFingerprint,
@@ -245,7 +235,6 @@ function validateCreatedProduct(value:unknown):V3FormalCreatedProduct{
 
 export async function createV3FormalProduct(input:{
   storeId:string;
-  sessionToken:string;
   canonical:MfkAdminConfigEnvelope;
   currentDraft:V3FormalAdminDraft|null;
   product:{name:string;categoryId:string;basePrice:string;description:string;active:boolean};
@@ -256,10 +245,9 @@ export async function createV3FormalProduct(input:{
     product:input.product,
   };
   if(input.currentDraft)payload.expectedDraftRevision=input.currentDraft.draftRevision;
-  const response=await fetch(endpoint('/api/admin-browser/draft/products',input.storeId),{
+  const response=await fetchWithV3AdminSessionReadback(endpoint('/api/admin-browser/draft/products',input.storeId),{
     method:'POST',
-    credentials:'include',
-    headers:authHeaders(input.sessionToken,true),
+    headers:authHeaders(true),
     body:JSON.stringify(payload),
   });
   const body=await parseResponse(response);
@@ -316,21 +304,21 @@ function retainNewestDraftResponse(response:V3FormalAdminDraft,current:V3FormalA
 
 export function V3FormalDraftProvider({
   storeId,
-  sessionToken,
+  sessionIdentity,
   canonical,
   children,
 }:{
   storeId:string;
-  sessionToken:string;
+  sessionIdentity:string;
   canonical:MfkAdminConfigEnvelope;
   children:ReactNode;
 }){
   const queryClient=useQueryClient();
   const key=v3FormalDraftQueryKey(storeId);
   const writeEpoch=useRef(Symbol('formal-draft-session'));
-  useEffect(()=>{writeEpoch.current=Symbol('formal-draft-session');return()=>{writeEpoch.current=Symbol('closed-formal-draft-session');};},[storeId,sessionToken]);
-  type WriteContext={storeId:string;sessionToken:string;epoch:symbol;currentDraft:V3FormalAdminDraft|null;canonical:MfkAdminConfigEnvelope};
-  const captureWrite=():WriteContext=>({storeId,sessionToken,epoch:writeEpoch.current,currentDraft:queryClient.getQueryData<V3FormalAdminDraft|null>(key)??null,canonical});
+  useEffect(()=>{writeEpoch.current=Symbol('formal-draft-session');return()=>{writeEpoch.current=Symbol('closed-formal-draft-session');};},[storeId,sessionIdentity]);
+  type WriteContext={storeId:string;sessionIdentity:string;epoch:symbol;currentDraft:V3FormalAdminDraft|null;canonical:MfkAdminConfigEnvelope};
+  const captureWrite=():WriteContext=>({storeId,sessionIdentity,epoch:writeEpoch.current,currentDraft:queryClient.getQueryData<V3FormalAdminDraft|null>(key)??null,canonical});
   const acceptWrite=async(response:V3FormalAdminDraft,input:WriteContext)=>{
     if(input.epoch!==writeEpoch.current)throw new Error('V3_ADMIN_DRAFT_RESPONSE_SESSION_CHANGED');
     const responseKey=v3FormalDraftQueryKey(input.storeId);
@@ -343,7 +331,7 @@ export function V3FormalDraftProvider({
   };
   const query=useQuery({
     queryKey:key,
-    queryFn:()=>readV3FormalDraft({storeId,sessionToken}),
+    queryFn:()=>readV3FormalDraft({storeId}),
     staleTime:0,
     gcTime:0,
     refetchOnMount:'always',
@@ -365,7 +353,7 @@ export function V3FormalDraftProvider({
     mutationFn:async()=>{
       const draft=queryClient.getQueryData<V3FormalAdminDraft|null>(key)??null;
       if(!draft)return;
-      await deleteV3FormalDraft({storeId,sessionToken,draft});
+      await deleteV3FormalDraft({storeId,draft});
     },
     onSuccess:()=>queryClient.setQueryData(key,null),
   });
@@ -374,7 +362,7 @@ export function V3FormalDraftProvider({
     mutationFn:async()=>{
       const draft=queryClient.getQueryData<V3FormalAdminDraft|null>(key)??null;
       if(!draft)throw new Error('ADMIN_DRAFT_NOT_FOUND');
-      return publishV3FormalDraft({storeId,sessionToken,canonical,draft});
+      return publishV3FormalDraft({storeId,canonical,draft});
     },
     onSuccess:async()=>{
       queryClient.setQueryData(key,null);
@@ -386,7 +374,6 @@ export function V3FormalDraftProvider({
   const rollbackMutation=useMutation({
     mutationFn:(input:{targetFingerprint:string;reason:string;operationId:string})=>rollbackV3FormalVersion({
       storeId,
-      sessionToken,
       canonical,
       targetFingerprint:input.targetFingerprint,
       reason:input.reason,
@@ -423,8 +410,8 @@ export function V3FormalDraftProvider({
     createProduct:product=>createProductMutation.mutateAsync({...captureWrite(),product}),
     discard:async()=>{await discardMutation.mutateAsync();},
     publish:()=>publishMutation.mutateAsync(),
-    readVersions:()=>readV3FormalVersions({storeId,sessionToken}),
-    prepareBusinessConfigurationExtract:()=>prepareV3BusinessConfigurationExtract({storeId,sessionToken}),
+    readVersions:()=>readV3FormalVersions({storeId}),
+    prepareBusinessConfigurationExtract:()=>prepareV3BusinessConfigurationExtract({storeId}),
     rollbackVersion:input=>rollbackMutation.mutateAsync(input),
     isRollingBack:rollbackMutation.isPending,
     refresh:async()=>{await query.refetch();},

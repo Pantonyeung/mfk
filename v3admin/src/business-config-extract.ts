@@ -78,8 +78,7 @@ function assertDeclaredCollections(key:string,value:unknown,snapshot:Readonly<Re
 }
 
 /** One fresh authenticated GET. No draft/cache/preview input and no server mutation. */
-export async function prepareV3BusinessConfigurationExtract(input:{storeId:string;sessionToken:string}){
-  if(!input.sessionToken)throw new Error('V3_ADMIN_SESSION_REQUIRED');
+export async function prepareV3BusinessConfigurationExtract(input:{storeId:string}){
   if(!input.storeId.trim()||/^preview(?:$|[_-])/i.test(input.storeId))throw new Error('BUSINESS_EXTRACT_PREVIEW_OR_STORE_INVALID');
   const configuredRequestUrl=v3AdminCanonicalActiveRequestUrl(input.storeId);
   const browserBase=typeof document!=='undefined'?document.baseURI:typeof location!=='undefined'?(location.href||location.origin):undefined;

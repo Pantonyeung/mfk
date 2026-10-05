@@ -1,8 +1,18 @@
-import {useMemo,useState,type ReactNode} from 'react';
+import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {AdminShell} from './admin-shell.tsx';
 import {readV3BackendHealth,v3QueryKeys} from './api.ts';
-import {loginV3Admin,logoutV3Admin,type V3AdminSession} from './auth.ts';
+import {
+  continueV3Admin,
+  forgetRememberedV3AdminDevice,
+  loginV3Admin,
+  logoutV3Admin,
+  readRememberedV3AdminDevice,
+  refreshV3AdminSession,
+  subscribeV3AdminSession,
+  type RememberedV3AdminDevice,
+  type V3AdminSession,
+} from './auth.ts';
 import {readV3CanonicalAdminActive,summarizeV3Canonical,v3AdminCanonicalQueryKey} from './canonical.ts';
 import {
   readServingRelease,
@@ -152,6 +162,8 @@ export function V3AdminApp(){
   const queryClient=useQueryClient();
   const {diagnosticsOpen,setDiagnosticsOpen}=useV3AdminUi();
   const [session,setSession]=useState<V3AdminSession|null>(null);
+  const [remembered,setRemembered]=useState<RememberedV3AdminDevice|null>(null);
+  const [authChecking,setAuthChecking]=useState(true);
   const [loginId,setLoginId]=useState('');
   const [pin,setPin]=useState('');
   const [authBusy,setAuthBusy]=useState(false);
@@ -159,6 +171,17 @@ export function V3AdminApp(){
   const [freshResetBusy,setFreshResetBusy]=useState(false);
   const uiPreview=previewRequested();
   const configurationWritesEnabled=v3AdminConfigurationWritesEnabled(import.meta.env.VITE_MFK_V3_CONFIG_WRITES_ENABLED as string|undefined);
+
+  useEffect(()=>{
+    if(uiPreview){setAuthChecking(false);return;}
+    let current=true;
+    const unsubscribe=subscribeV3AdminSession(next=>{if(current)setSession(next);});
+    void refreshV3AdminSession()
+      .then(async next=>{if(current&&!next)setRemembered(await readRememberedV3AdminDevice());})
+      .catch(error=>{if(current)setAuthError(error instanceof Error?error.message:'未能確認登入狀態');})
+      .finally(()=>{if(current)setAuthChecking(false);});
+    return()=>{current=false;unsubscribe();};
+  },[uiPreview]);
 
   const health=useQuery({queryKey:v3QueryKeys.health,queryFn:readV3BackendHealth,enabled:!uiPreview});
   const servingRelease=useQuery({
@@ -169,7 +192,7 @@ export function V3AdminApp(){
   const scope=useMemo(()=>session?scopeFromSession(session):null,[session]);
   const canonical=useQuery({
     queryKey:scope?v3AdminCanonicalQueryKey(scope.storeId):['mfk','admin-v3','canonical','disabled'],
-    queryFn:()=>readV3CanonicalAdminActive({storeId:scope?.storeId??'',sessionToken:session?.sessionToken??''}),
+    queryFn:()=>readV3CanonicalAdminActive({storeId:scope?.storeId??''}),
     enabled:Boolean(!uiPreview&&session&&scope),
     staleTime:0,
     gcTime:0,
@@ -187,15 +210,29 @@ export function V3AdminApp(){
   const signIn=async()=>{
     if(authBusy)return;
     setAuthBusy(true);setAuthError('');
-    try{const next=await loginV3Admin(loginId,pin);setSession(next);setPin('');}
+    try{const next=await loginV3Admin(loginId,pin,true);setSession(next);setRemembered(null);setPin('');}
     catch(error){setAuthError(error instanceof Error?error.message:'登入失敗');}
     finally{setAuthBusy(false);}
   };
+  const continueSignIn=async()=>{
+    if(authBusy||!remembered)return;
+    setAuthBusy(true);setAuthError('');
+    try{const next=await continueV3Admin(remembered);setSession(next);setRemembered(null);}
+    catch(error){setAuthError(error instanceof Error?error.message:'未能繼續登入');setRemembered(await readRememberedV3AdminDevice());}
+    finally{setAuthBusy(false);}
+  };
+  const forgetDevice=async()=>{
+    if(authBusy)return;
+    setAuthBusy(true);setAuthError('');
+    try{await forgetRememberedV3AdminDevice();setRemembered(null);}
+    catch(error){setAuthError(error instanceof Error?error.message:'未能忘記此裝置');}
+    finally{setAuthBusy(false);}
+  };
   const signOut=async()=>{
-    const token=session?.sessionToken??'';
     setSession(null);setPin('');setAuthError('');
     queryClient.removeQueries({queryKey:['mfk','admin-v3'],exact:false});
-    await logoutV3Admin(token);
+    await logoutV3Admin(false);
+    setRemembered(await readRememberedV3AdminDevice());
   };
   const resetFreshData=async()=>{
     if(freshResetBusy)return;
@@ -216,11 +253,22 @@ export function V3AdminApp(){
     onSignOut={()=>{}}
   />;
 
+  if(authChecking)return <main className="v3-auth-shell" aria-busy="true">
+    <header className="v3-auth-head"><div><small>MFK Admin V3</small><h1>正在載入</h1><p>正在確認最新介面、正式版本同安全登入狀態。</p></div></header>
+    {releaseStatus}
+    <section className="v3-login-card"><div><small>MoreFun</small><h2>準備店舖管理系統</h2><p>確認完成前唔會顯示舊 menu 或快取資料。</p></div></section>
+  </main>;
+
   if(!session)return <main className="v3-auth-shell">
     <header className="v3-auth-head"><div><small>V3 實質驗收 · 正式資料來源</small><h1>MFK Admin V3</h1><p>先確認版本，再登入目前站點嘅正式雲端資料。瀏覽器唔會保存正式伺服器資料作為真相。</p></div><button type="button" onClick={()=>setDiagnosticsOpen(!diagnosticsOpen)}>{diagnosticsOpen?'收起系統資訊':'系統資訊'}</button></header>
     {releaseStatus}
     <section className="v3-login-card" aria-label="Admin 登入">
-      <div><small>正式登入</small><h2>登入 Admin</h2><p>登入資料只保留喺目前記憶體；登出會清除已認證查詢資料。</p></div>
+      <div><small>正式登入</small><h2>登入 Admin</h2><p>登入有效 24 小時；安全憑證只存於 HttpOnly cookie，唔會寫入瀏覽器資料庫。</p></div>
+      {remembered?<div className="v3-auth-continue">
+        <p><strong>{remembered.displayName}</strong> 可喺呢部裝置繼續登入，毋須再輸入帳號或 PIN。</p>
+        <button className="v3-primary" type="button" disabled={authBusy} onClick={()=>void continueSignIn()}>{authBusy?'正在確認…':'繼續登入'}</button>
+        <button type="button" disabled={authBusy} onClick={()=>void forgetDevice()}>忘記此裝置</button>
+      </div>:null}
       <form onSubmit={event=>{event.preventDefault();void signIn();}}>
         <label><span>登入編號</span><input autoComplete="username" value={loginId} onChange={event=>setLoginId(event.target.value.replace(/[^A-Za-z0-9._-]/g,'').slice(0,64))}/></label>
         <label><span>PIN</span><input type="password" inputMode="numeric" autoComplete="current-password" value={pin} onChange={event=>setPin(event.target.value.replace(/\D/g,'').slice(0,8))}/></label>
@@ -235,7 +283,7 @@ export function V3AdminApp(){
     storeId={scope.storeId}
     sourceKey={scope.storeId+':'+String(canonical.data?.fingerprint??'unread')}
     releaseStatus={releaseStatus}
-    prepare={()=>prepareV3BusinessConfigurationExtract({storeId:scope.storeId,sessionToken:session.sessionToken})}
+    prepare={()=>prepareV3BusinessConfigurationExtract({storeId:scope.storeId})}
     onSignOut={()=>void signOut()}
   />;
 
@@ -260,10 +308,10 @@ export function V3AdminApp(){
   }
   return <V3FormalDraftProvider
     storeId={scope.storeId}
-    sessionToken={session.sessionToken}
+    sessionIdentity={session.actorId+':'+session.deviceId+':'+session.issuedAt}
     canonical={canonical.data}
   >
-    <V3ReadModelProvider storeId={scope.storeId} sessionToken={session.sessionToken}>
+    <V3ReadModelProvider storeId={scope.storeId}>
       <AuthenticatedAdminShell
         storeId={scope.storeId}
         session={session}

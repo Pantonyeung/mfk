@@ -2,6 +2,7 @@ import {
   validateMfkAdminConfigEnvelope,
   type MfkAdminConfigEnvelope,
 } from '../../contracts/admin-config-sync-v1.ts';
+import {fetchWithV3AdminSessionReadback} from './auth.ts';
 
 function apiBase(){
   return (import.meta.env.VITE_MFK_ADMIN_API_BASE as string|undefined)?.replace(/\/$/,'')??'';
@@ -15,16 +16,10 @@ export function v3AdminCanonicalActiveRequestUrl(storeId:string){
   return apiBase()+'/api/admin-browser/active?storeId='+encodeURIComponent(storeId);
 }
 
-export async function readV3CanonicalAdminActive(input:{
-  readonly storeId:string;
-  readonly sessionToken:string;
-}):Promise<MfkAdminConfigEnvelope>{
-  if(!input.sessionToken)throw new Error('V3_ADMIN_SESSION_REQUIRED');
-  const response=await fetch(v3AdminCanonicalActiveRequestUrl(input.storeId),{
+export async function readV3CanonicalAdminActive(input:{readonly storeId:string}):Promise<MfkAdminConfigEnvelope>{
+  const response=await fetchWithV3AdminSessionReadback(v3AdminCanonicalActiveRequestUrl(input.storeId),{
     method:'GET',
     cache:'no-store',
-    credentials:'include',
-    headers:{'x-mfk-admin-session':input.sessionToken},
   });
   const body=await response.json().catch(()=>({})) as unknown;
   if(!response.ok){

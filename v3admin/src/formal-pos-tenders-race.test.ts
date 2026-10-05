@@ -20,7 +20,7 @@ describe('formal draft optimistic-lock integrity',()=>{
     let formal:ReturnType<typeof useV3FormalDraft>;
     function Probe(){formal=useV3FormalDraft();return null;}
     let renderer:ReturnType<typeof create>;
-    await act(async()=>{renderer=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{canonical,storeId:'MF01',sessionToken:'test'},React.createElement(Probe))));});
+    await act(async()=>{renderer=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{canonical,storeId:'MF01',sessionIdentity:'test'},React.createElement(Probe))));});
     let request:Record<string,any>|null=null;
     vi.stubGlobal('fetch',vi.fn(async(_url:RequestInfo|URL,init:RequestInit)=>{
       request=JSON.parse(String(init.body));

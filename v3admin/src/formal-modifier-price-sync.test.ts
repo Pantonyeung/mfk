@@ -76,11 +76,11 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
   it('visibly marks preserved incompatible prices and blocks publication before transport',async()=>{
     const input=source() as any;input.catalog.modifierGroups[0].options[0].priceAdjustment='1.000';input.optionCenter.sets[0].options[0].priceAdjustment='1.000';
     const canonical=active(input),client=new QueryClient({defaultOptions:{queries:{enabled:false}}});
-    const html=renderToStaticMarkup(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionToken:'synthetic',canonical},React.createElement(FormalPricingPage))));
+    const html=renderToStaticMarkup(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionIdentity:'synthetic',canonical},React.createElement(FormalPricingPage))));
     expect(html).toContain('歷史選項價格未符合原生報價格式');expect(html).toContain('保留不等於可報價');client.clear();
     const draft:V3FormalAdminDraft={schema:'MFK_ADMIN_DRAFT_V1',storeId:'MF01',draftId:'d1',baseFingerprint:canonical.fingerprint,basePublishedAt:canonical.publishedAt,draftRevision:1,snapshot:input,updatedAt:canonical.publishedAt,updatedByStaffId:'owner'};
     const fetcher=vi.fn(async()=>new Response(JSON.stringify({state:'PUBLISHED'})));vi.stubGlobal('fetch',fetcher);
-    await expect(publishV3FormalDraft({storeId:'MF01',sessionToken:'synthetic',canonical,draft})).rejects.toThrow('/snapshot/optionCenter/sets/0/options/0/priceAdjustment');
+    await expect(publishV3FormalDraft({storeId:'MF01',canonical,draft})).rejects.toThrow('/snapshot/optionCenter/sets/0/options/0/priceAdjustment');
     expect(fetcher).not.toHaveBeenCalled(); // Source guard only; no live server/native claim.
   });
   it.each(['0','0.00','-1.25','1.2','90071992547409.91','-90071992547409.91'])('preserves supported exact signed price %s without rounding or new policy',price=>{
@@ -121,7 +121,7 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
     client.setQueryData(v3FormalDraftQueryKey('MF01'),current);
     let formal!:ReturnType<typeof useV3FormalDraft>,tree:ReturnType<typeof create>;
     function Probe(){formal=useV3FormalDraft();return null;}
-    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionToken:'synthetic',canonical},React.createElement(Probe))));});
+    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionIdentity:'synthetic',canonical},React.createElement(Probe))));});
     let request:any=null;
     vi.stubGlobal('fetch',vi.fn(async(_url:RequestInfo|URL,init:RequestInit)=>{
       request=JSON.parse(String(init.body));return new Response(JSON.stringify({code:'ADMIN_DRAFT_REVISION_CONFLICT'}),{status:409});
@@ -153,7 +153,7 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
     client.setQueryData(v3FormalDraftQueryKey('MF01'),current);
     const fetcher=vi.fn(async(_url:RequestInfo|URL,init:RequestInit)=>new Response(JSON.stringify({...newer,draftRevision:5,snapshot:JSON.parse(String(init.body)).snapshot})));vi.stubGlobal('fetch',fetcher);
     let tree:ReturnType<typeof create>;
-    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionToken:'synthetic',canonical},React.createElement(FormalModifiersPage))));});
+    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionIdentity:'synthetic',canonical},React.createElement(FormalModifiersPage))));});
     try{
       await act(async()=>tree!.root.findAllByType('button').find(button=>button.findAllByType('strong').some(label=>label.children.includes('Size')))!.props.onClick());
       await act(async()=>{client.setQueryData(v3FormalDraftQueryKey('MF01'),newer);await new Promise(resolve=>setTimeout(resolve,0));});
@@ -171,7 +171,7 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
     client.setQueryData(v3FormalDraftQueryKey('MF01'),current);
     const fetcher=vi.fn(async(_url:RequestInfo|URL,init:RequestInit)=>new Response(JSON.stringify({...newer,draftRevision:5,snapshot:JSON.parse(String(init.body)).snapshot})));vi.stubGlobal('fetch',fetcher);
     let tree:ReturnType<typeof create>;
-    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionToken:'synthetic',canonical},React.createElement(FormalPricingPage))));});
+    await act(async()=>{tree=create(React.createElement(QueryClientProvider,{client},React.createElement(V3FormalDraftProvider,{storeId:'MF01',sessionIdentity:'synthetic',canonical},React.createElement(FormalPricingPage))));});
     try{
       await act(async()=>tree!.root.findAllByType('button').find(button=>button.children.includes('選項價格'))!.props.onClick());
       if(dirty)await act(async()=>tree!.root.findAllByType('article')[0].findByType('input').props.onChange({target:{value:'8.00'}}));
@@ -200,12 +200,12 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
       }
       return new Response(JSON.stringify(published));
     }));
-    const first=await putV3FormalDraft({storeId:'MF01',sessionToken:'synthetic',canonical,currentDraft:null,snapshot:patchFormalModifierOptionPrice(canonical.snapshot as Record<string,unknown>,'g1','o1','6.50')});
+    const first=await putV3FormalDraft({storeId:'MF01',canonical,currentDraft:null,snapshot:patchFormalModifierOptionPrice(canonical.snapshot as Record<string,unknown>,'g1','o1','6.50')});
     const center=readFormalOptionCenter(first.snapshot);
-    const second=await putV3FormalDraft({storeId:'MF01',sessionToken:'synthetic',canonical,currentDraft:first,snapshot:replaceFormalOptionSet(first.snapshot,{...center.sets[0],name:'Renamed'},['p1'])});
-    await expect(putV3FormalDraft({storeId:'MF01',sessionToken:'synthetic',canonical,currentDraft:first,snapshot:first.snapshot})).rejects.toMatchObject({code:'ADMIN_DRAFT_REVISION_CONFLICT'});
-    await publishV3FormalDraft({storeId:'MF01',sessionToken:'synthetic',canonical,draft:second});
-    const readback=await readV3CanonicalAdminActive({storeId:'MF01',sessionToken:'synthetic'});
+    const second=await putV3FormalDraft({storeId:'MF01',canonical,currentDraft:first,snapshot:replaceFormalOptionSet(first.snapshot,{...center.sets[0],name:'Renamed'},['p1'])});
+    await expect(putV3FormalDraft({storeId:'MF01',canonical,currentDraft:first,snapshot:first.snapshot})).rejects.toMatchObject({code:'ADMIN_DRAFT_REVISION_CONFLICT'});
+    await publishV3FormalDraft({storeId:'MF01',canonical,draft:second});
+    const readback=await readV3CanonicalAdminActive({storeId:'MF01'});
     expect(optionPrice(readback.snapshot)).toBe('6.50');expect(catalogPrice(readback.snapshot)).toBe('6.50');expect(readback.revision).toBe(28);
     expect(readback.snapshot).toEqual(second.snapshot);expect(requests[1].body!.expectedDraftRevision).toBe(1);expect(requests[3].body!.expectedDraftRevision).toBe(2);
     expect(requests.map(x=>x.method)).toEqual(['PUT','PUT','PUT','POST','GET']);

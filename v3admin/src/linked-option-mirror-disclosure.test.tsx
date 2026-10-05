@@ -136,7 +136,7 @@ describe('linked-only explicit option compatibility disclosure',()=>{
   it('uses the real provider draft CAS with a real safe fixture, without mount or inspection network',async()=>{
     const value=formal(),client=new QueryClient({defaultOptions:{queries:{enabled:false},mutations:{retry:false}}});clients.push(client);client.setQueryData(v3FormalDraftQueryKey('MF01'),value.draft);
     const fetcher=vi.fn(async(_url:unknown,init?:RequestInit)=>{const body=JSON.parse(String(init?.body));return new Response(JSON.stringify({...value.draft,draftRevision:3,snapshot:body.snapshot}));});vi.stubGlobal('fetch',fetcher);
-    let tree:any;await act(async()=>{tree=create(<QueryClientProvider client={client}><V3FormalDraftProvider storeId="MF01" sessionToken="synthetic" canonical={value.canonical}><LinkedOptionMirrorDisclosure/></V3FormalDraftProvider></QueryClientProvider>);});trees.push(tree);
+    let tree:any;await act(async()=>{tree=create(<QueryClientProvider client={client}><V3FormalDraftProvider storeId="MF01" sessionIdentity="synthetic" canonical={value.canonical}><LinkedOptionMirrorDisclosure/></V3FormalDraftProvider></QueryClientProvider>);});trees.push(tree);
     await inspect(tree);expect(fetcher).not.toHaveBeenCalled();await prepare(tree);expect(fetcher).toHaveBeenCalledOnce();expect(content(tree)).toContain('DRAFT_PREPARED');expect(content(tree)).toContain('尚未發佈');
     const [url,init]=fetcher.mock.calls[0];expect(url).toBe('/api/admin-browser/draft?storeId=MF01');expect(init?.method).toBe('PUT');expect(JSON.parse(String(init?.body))).toMatchObject({expectedDraftRevision:2,baseFingerprint:value.canonical.fingerprint,snapshot:planner.planLinkedOptionMirrors(value.workingSnapshot).snapshot});
   });

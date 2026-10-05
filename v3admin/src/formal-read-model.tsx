@@ -3,6 +3,7 @@ import {createContext,useContext,type ReactNode} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import type {AdminDayCloseRefundAddendum,AdminRefundEvent} from '../../contracts/admin-refund-v1.ts';
 import type {MfkAdminConfigAck} from '../../contracts/admin-config-sync-v1.ts';
+import {fetchWithV3AdminSessionReadback} from './auth.ts';
 
 export interface V3ProjectedOrderItem{
   readonly id:string;
@@ -111,46 +112,45 @@ function apiBase(){
 function endpoint(path:string,storeId:string){
   return apiBase()+path+'?storeId='+encodeURIComponent(storeId);
 }
-async function requestJson(path:string,storeId:string,sessionToken:string,method:'GET'|'POST'){
-  const response=await fetch(endpoint(path,storeId),{
+async function requestJson(path:string,storeId:string,method:'GET'|'POST'){
+  const response=await fetchWithV3AdminSessionReadback(endpoint(path,storeId),{
     method,
     cache:'no-store',
-    credentials:'include',
-    headers:{'x-mfk-admin-session':sessionToken,'accept':'application/json','content-type':'application/json'},
+    headers:{'accept':'application/json','content-type':'application/json'},
   });
   const body=await response.json().catch(()=>({})) as Record<string,unknown>;
   if(!response.ok)throw new Error(String(body.code||path+'_HTTP_'+response.status));
   return body;
 }
-async function getJson(path:string,storeId:string,sessionToken:string){return requestJson(path,storeId,sessionToken,'GET');}
-async function postJson(path:string,storeId:string,sessionToken:string){return requestJson(path,storeId,sessionToken,'POST');}
+async function getJson(path:string,storeId:string){return requestJson(path,storeId,'GET');}
+async function postJson(path:string,storeId:string){return requestJson(path,storeId,'POST');}
 
-export async function readV3ProjectedOrders(input:{storeId:string;sessionToken:string}):Promise<readonly V3ProjectedOrder[]>{
-  const body=await getJson('/api/projection/orders',input.storeId,input.sessionToken);
+export async function readV3ProjectedOrders(input:{storeId:string}):Promise<readonly V3ProjectedOrder[]>{
+  const body=await getJson('/api/projection/orders',input.storeId);
   return Array.isArray(body.orders)?body.orders as unknown as readonly V3ProjectedOrder[]:[];
 }
-export async function readV3ProjectedDays(input:{storeId:string;sessionToken:string}):Promise<readonly V3ProjectedDay[]>{
-  const body=await getJson('/api/projection/reports',input.storeId,input.sessionToken);
+export async function readV3ProjectedDays(input:{storeId:string}):Promise<readonly V3ProjectedDay[]>{
+  const body=await getJson('/api/projection/reports',input.storeId);
   return Array.isArray(body.days)?body.days as unknown as readonly V3ProjectedDay[]:[];
 }
-export async function readV3RefundProjection(input:{storeId:string;sessionToken:string}):Promise<{refunds:readonly AdminRefundEvent[];addenda:readonly AdminDayCloseRefundAddendum[]}>{
-  const body=await getJson('/api/admin-sync/refunds',input.storeId,input.sessionToken);
+export async function readV3RefundProjection(input:{storeId:string}):Promise<{refunds:readonly AdminRefundEvent[];addenda:readonly AdminDayCloseRefundAddendum[]}>{
+  const body=await getJson('/api/admin-sync/refunds',input.storeId);
   return{
     refunds:Array.isArray(body.refunds)?body.refunds as unknown as readonly AdminRefundEvent[]:[],
     addenda:Array.isArray(body.addenda)?body.addenda as unknown as readonly AdminDayCloseRefundAddendum[]:[],
   };
 }
 
-export async function readV3KeetaLiveStatus(input:{storeId:string;sessionToken:string}):Promise<V3KeetaLiveStatus>{
-  return await postJson('/api/keeta/admin/status',input.storeId,input.sessionToken) as unknown as V3KeetaLiveStatus;
+export async function readV3KeetaLiveStatus(input:{storeId:string}):Promise<V3KeetaLiveStatus>{
+  return await postJson('/api/keeta/admin/status',input.storeId) as unknown as V3KeetaLiveStatus;
 }
-export async function readV3KeetaCommercialRows(input:{storeId:string;sessionToken:string}):Promise<readonly V3KeetaCommercialRow[]>{
-  const body=await postJson('/api/keeta/admin/commercial/list',input.storeId,input.sessionToken);
+export async function readV3KeetaCommercialRows(input:{storeId:string}):Promise<readonly V3KeetaCommercialRow[]>{
+  const body=await postJson('/api/keeta/admin/commercial/list',input.storeId);
   return Array.isArray(body.items)?body.items as unknown as readonly V3KeetaCommercialRow[]:[];
 }
 
-export async function readV3AdminAcks(input:{storeId:string;sessionToken:string}):Promise<readonly MfkAdminConfigAck[]>{
-  const body=await getJson('/api/admin-sync/acks',input.storeId,input.sessionToken);
+export async function readV3AdminAcks(input:{storeId:string}):Promise<readonly MfkAdminConfigAck[]>{
+  const body=await getJson('/api/admin-sync/acks',input.storeId);
   return Array.isArray(body.acks)?body.acks as unknown as readonly MfkAdminConfigAck[]:[];
 }
 
@@ -191,7 +191,7 @@ interface V3ReadModelContextValue{
 }
 const V3ReadModelContext=createContext<V3ReadModelContextValue|null>(null);
 
-export function V3ReadModelProvider({storeId,sessionToken,children}:{storeId:string;sessionToken:string;children:ReactNode}){
+export function V3ReadModelProvider({storeId,children}:{storeId:string;children:ReactNode}){
   const ordersKey=v3ProjectionOrdersKey(storeId);
   const reportsKey=v3ProjectionReportsKey(storeId);
   const refundsKey=v3ProjectionRefundsKey(storeId);
@@ -200,7 +200,7 @@ export function V3ReadModelProvider({storeId,sessionToken,children}:{storeId:str
   const acksKey=v3AdminAcksKey(storeId);
   const orders=useQuery({
     queryKey:ordersKey,
-    queryFn:()=>readV3ProjectedOrders({storeId,sessionToken}),
+    queryFn:()=>readV3ProjectedOrders({storeId}),
     staleTime:0,
     gcTime:5*60*1000,
     refetchOnMount:'always',
@@ -211,7 +211,7 @@ export function V3ReadModelProvider({storeId,sessionToken,children}:{storeId:str
   });
   const reports=useQuery({
     queryKey:reportsKey,
-    queryFn:()=>readV3ProjectedDays({storeId,sessionToken}),
+    queryFn:()=>readV3ProjectedDays({storeId}),
     staleTime:0,
     gcTime:5*60*1000,
     refetchOnMount:'always',
@@ -223,7 +223,7 @@ export function V3ReadModelProvider({storeId,sessionToken,children}:{storeId:str
 
   const refunds=useQuery({
     queryKey:refundsKey,
-    queryFn:()=>readV3RefundProjection({storeId,sessionToken}),
+    queryFn:()=>readV3RefundProjection({storeId}),
     staleTime:0,
     gcTime:5*60*1000,
     refetchOnMount:'always',
@@ -235,7 +235,7 @@ export function V3ReadModelProvider({storeId,sessionToken,children}:{storeId:str
 
   const keetaStatus=useQuery({
     queryKey:keetaStatusKey,
-    queryFn:()=>readV3KeetaLiveStatus({storeId,sessionToken}),
+    queryFn:()=>readV3KeetaLiveStatus({storeId}),
     staleTime:30*1000,
     gcTime:5*60*1000,
     refetchOnMount:'always',
@@ -246,7 +246,7 @@ export function V3ReadModelProvider({storeId,sessionToken,children}:{storeId:str
   });
   const keetaCommercial=useQuery({
     queryKey:keetaCommercialKey,
-    queryFn:()=>readV3KeetaCommercialRows({storeId,sessionToken}),
+    queryFn:()=>readV3KeetaCommercialRows({storeId}),
     staleTime:30*1000,
     gcTime:5*60*1000,
     refetchOnMount:'always',
@@ -258,7 +258,7 @@ export function V3ReadModelProvider({storeId,sessionToken,children}:{storeId:str
 
   const acks=useQuery({
     queryKey:acksKey,
-    queryFn:()=>readV3AdminAcks({storeId,sessionToken}),
+    queryFn:()=>readV3AdminAcks({storeId}),
     staleTime:0,
     gcTime:5*60*1000,
     refetchOnMount:'always',

@@ -21,7 +21,7 @@ describe('Admin V3 one-shot Gate 1',()=>{
       expect(init?.cache).toBe('no-store');
       return new Response(JSON.stringify(envelope),{status:200,headers:{'content-type':'application/json'}});
     }));
-    const result=await readV3CanonicalAdminActive({storeId:'MF01',sessionToken:'s'.repeat(64)});
+    const result=await readV3CanonicalAdminActive({storeId:'MF01'});
     expect(result.fingerprint).toBe(envelope.fingerprint);
     expect(v3AdminCanonicalQueryKey('MF01')).toEqual(['mfk','admin-v3','canonical','active','MF01']);
   });
@@ -35,7 +35,7 @@ describe('Admin V3 one-shot Gate 1',()=>{
       snapshot:{catalog:{categories:[],products:[],modifierGroups:[],combos:[]}},
     });
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({...envelope,storeId:'X'.repeat(65)}),{status:200,headers:{'content-type':'application/json'}})));
-    await expect(readV3CanonicalAdminActive({storeId:'MF01',sessionToken:'s'.repeat(64)})).rejects.toThrow('ADMIN_CONFIG_STORE_ID_INVALID');
+    await expect(readV3CanonicalAdminActive({storeId:'MF01'})).rejects.toThrow('ADMIN_CONFIG_STORE_ID_INVALID');
   });
 
   it('rejects a valid canonical envelope for another store',async()=>{
@@ -47,7 +47,7 @@ describe('Admin V3 one-shot Gate 1',()=>{
       snapshot:{catalog:{categories:[],products:[],modifierGroups:[],combos:[]}},
     });
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(envelope),{status:200,headers:{'content-type':'application/json'}})));
-    await expect(readV3CanonicalAdminActive({storeId:'MF01',sessionToken:'s'.repeat(64)})).rejects.toThrow('V3_ADMIN_CANONICAL_STORE_MISMATCH');
+    await expect(readV3CanonicalAdminActive({storeId:'MF01'})).rejects.toThrow('V3_ADMIN_CANONICAL_STORE_MISMATCH');
   });
 
   it('separates loaded client release from serving release identity',()=>{
