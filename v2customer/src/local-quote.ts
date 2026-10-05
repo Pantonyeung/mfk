@@ -1,12 +1,13 @@
 // Customer local published-menu quote + line-scoped repair.
 // This is a published-menu draft projection only. SMT remains final authority.
-import {customerComboEffectiveMin} from './selection';
+import {customerComboEffectiveMin,configuredCustomerOptionFacts,selectedCustomerComboIntent,restoreCustomerComboSelectionState,customerComboPublishedUnitMinor} from './selection';
 import type {
   CustomerCartComboIntent,
   CustomerCartComboSelection,
   CustomerCartLine,
   CustomerCartRepair,
   CustomerCartSelection,
+  CustomerConfiguredOptionSelection,
   CustomerMenuSnapshot,
   CustomerProduct,
   CustomerQuoteSnapshot,
@@ -15,6 +16,7 @@ import type {
 const moneyMinor=(minor:number)=>'HK$'+(minor/100).toFixed(2);
 
 function ordinaryConfigIssue(line:CustomerCartLine,product:CustomerProduct):string|null{
+  if(!line.combo&&line.optionSelections!==undefined&&!configuredCustomerOptionFacts(product,line.optionSelections))return '餐點選項已更新，請重新確認';
   if(line.selectedVariationId){
     const variation=product.variations?.find(row=>row.variationId===line.selectedVariationId);
     if(!variation||!variation.available)return '已選規格已更新或暫停供應';
@@ -48,6 +50,10 @@ function comboConfigIssue(
 
   const combo=menu.combos?.find(row=>row.comboId===line.combo!.comboId);
   if(!combo)return '套餐已更新或暫停供應';
+
+  if(line.combo.selections.some(row=>row.poolId===combo.mainPoolId)){
+    return selectedCustomerComboIntent(product,menu,restoreCustomerComboSelectionState(line.combo))?null:'套餐子項選項已更新，請重新確認';
+  }
 
   const poolById=new Map((menu.comboPools??[]).map(pool=>[pool.poolId,pool] as const));
   const mainPool=combo.mainPoolId?poolById.get(combo.mainPoolId):undefined;
@@ -98,6 +104,10 @@ function configIssue(
 }
 
 function currentOrdinarySelections(line:CustomerCartLine,product:CustomerProduct){
+  if(!line.combo&&line.optionSelections!==undefined){
+    const facts=configuredCustomerOptionFacts(product,line.optionSelections);
+    return facts?Object.freeze({optionMinor:facts.adjustmentMinor,selections:facts.selections,optionSelections:facts.optionSelections}):null;
+  }
   let optionMinor=0;
   const selections:CustomerCartSelection[]=[];
   for(const selection of line.selections){
@@ -115,7 +125,7 @@ function currentOrdinarySelections(line:CustomerCartLine,product:CustomerProduct
       publishedAdjustmentMinor:adjustment,
     }));
   }
-  return Object.freeze({optionMinor,selections:Object.freeze(selections)});
+  return Object.freeze({optionMinor,selections:Object.freeze(selections),optionSelections:undefined as readonly CustomerConfiguredOptionSelection[]|undefined});
 }
 
 function currentComboPrice(
@@ -128,6 +138,16 @@ function currentComboPrice(
   const combo=menu.combos?.find(row=>row.comboId===line.combo!.comboId);
   if(!combo)return null;
   if(!Number.isSafeInteger(Number(combo.publishedBasePriceMinor))||Number(combo.publishedBasePriceMinor)<0)return null;
+
+  if(line.combo.selections.some(row=>row.poolId===combo.mainPoolId)){
+    const refreshed=selectedCustomerComboIntent(product,menu,restoreCustomerComboSelectionState(line.combo));
+    if(!refreshed)return null;
+    const main=refreshed.selections.find(row=>row.poolId===combo.mainPoolId);
+    const facts=configuredCustomerOptionFacts(product,main?.optionSelections);if(!facts)return null;
+    const unitMinor=customerComboPublishedUnitMinor(refreshed,facts.selections,combo.mainPoolId);if(unitMinor===null)return null;
+    return Object.freeze({unitMinor,selections:facts.selections,optionSelections:Object.freeze([]) as readonly CustomerConfiguredOptionSelection[],combo:refreshed,
+      comboPublishedFactsChanged:JSON.stringify(refreshed)!==JSON.stringify(line.combo)});
+  }
 
   const poolById=new Map((menu.comboPools??[]).map(pool=>[pool.poolId,pool] as const));
   let unitMinor=Number(combo.publishedBasePriceMinor)+ordinary.optionMinor;
@@ -179,6 +199,7 @@ function currentComboPrice(
   return Object.freeze({
     unitMinor,
     selections:ordinary.selections,
+    optionSelections:line.optionSelections,
     combo:refreshed,
     comboPublishedFactsChanged,
   });
@@ -200,6 +221,7 @@ function currentLinePrice(
   return Object.freeze({
     unitMinor,
     selections:ordinary.selections,
+    optionSelections:ordinary.optionSelections,
     combo:undefined,
     comboPublishedFactsChanged:false,
   });
@@ -303,6 +325,7 @@ export function repairPublishedCartLine(
     productName:product.name,
     ...(variation?{selectedVariationName:variation.name}:{}),
     selections:current.selections,
+    ...(current.optionSelections!==undefined?{optionSelections:current.optionSelections}:{}),
     ...(current.combo?{combo:current.combo}:{}),
     publishedUnitPriceMinor:current.unitMinor,
   });

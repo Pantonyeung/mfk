@@ -16,6 +16,7 @@ const styles=fs.readFileSync(path.join(src,'styles.css'),'utf8');
 const types=fs.readFileSync(path.join(src,'product-types.ts'),'utf8');
 const contract=fs.readFileSync(path.join(repoRoot,'contracts/customer-cloud-v1.ts'),'utf8');
 const intake=fs.readFileSync(path.join(repoRoot,'v2local/src/runtime/customer-cloud-intake.ts'),'utf8');
+const formalProvider=fs.readFileSync(path.join(repoRoot,'v3smt/src/customer-formal-provider.ts'),'utf8');
 const admin=fs.readFileSync(path.join(repoRoot,'v2admin/worker.ts'),'utf8');
 
 test('Stage8 list has current completed all and keeps Orders active in the fixed five-item nav',()=>{
@@ -46,7 +47,8 @@ test('Historical Order stays immutable and Pickup Code remains separate from Dis
 
 test('Reorder means price-free Copy Intent to a NEW CART, never reopen old Order',()=>{
   assert.match(contract,/customerReorderIntentFromCart/);
-  assert.match(intake,/customerReorderIntent:customerReorderIntentFromCart\(intent\.cart\)/);
+  assert.match(intake,/if\(bridgeRow\.bridgeKind==='CUSTOMER'\)continue/);
+  assert.match(formalProvider,/formalIntent:customerCloudIntentToFormalDraft\(intent\)/);
   assert.match(reorder,/createLineId:\(\)=>string=\(\)=>crypto\.randomUUID\(\)/);
   assert.match(ui8,/上次嘅選擇建立一個新記憶罐/);
   assert.match(ui8,/舊訂單保持不變/);

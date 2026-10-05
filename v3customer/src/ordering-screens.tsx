@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import {CUSTOMER_V3_ASSETS as A} from './assets';
 import {CUSTOMER_ACCEPTANCE} from './acceptance-capabilities';
 import {
@@ -15,6 +15,12 @@ import {
   previewPaymentMethod
 } from './preview-data';
 import type {JarItem,PaymentMethodId,PreviewProduct} from './preview-data';
+import type {CustomerMenuSnapshot,CustomerProduct,CustomerSelectionState,CustomerComboSelectionState} from './customer-model';
+import {publishedCartLine,publishedMoney,quotePublishedCart,publishedCartRepairs} from './customer-model';
+import {toggleCustomerSelection,toggleCustomerComboSelection,configuredCustomerSelections,validateCustomerSelections,type CustomerComboDraftSelection} from '../../v2customer/src/selection';
+import {customerChildOptionState,customerChildOptionIsSingle,toggleCustomerChildOption,clearCustomerChildOptionGroup} from './customer-child-options';
+import type {CustomerConsumerController,CustomerConsumerState} from './customer-controller';
+import type {CustomerCartLine} from '../../v2customer/src/product-types';
 
 const BackTitle=({title,onBack,eyebrow}:Readonly<{title:string;onBack:()=>void;eyebrow?:string}>)=><div className="screen-title">
   <button type="button" onClick={onBack} aria-label="返回">‹</button>
@@ -22,6 +28,131 @@ const BackTitle=({title,onBack,eyebrow}:Readonly<{title:string;onBack:()=>void;e
 </div>;
 
 const Money=({value}:Readonly<{value:number}>)=><b className="money">${value}</b>;
+
+// These screens use the accepted V3 layout, with the existing published consumer facts.
+export function PublishedMenuScreen({menu,onOpenProduct,onBack}:{menu:CustomerMenuSnapshot;onOpenProduct:(id:string)=>void;onBack:()=>void}){
+  const [category,setCategory]=useState<string|null>(null);
+  const products=menu.products.filter(product=>category===null||product.categoryId===category);
+  return <section className="app-screen menu-screen" aria-labelledby="menu-title">
+    <BackTitle title="菜單" onBack={onBack}/>
+    <div className="collection-hero"><div><small>美味日常</small><h2 id="menu-title">今天想吃哪一款？</h2><p>選擇餐點，加入記憶罐。</p></div><img src={A.maleHeroR2} alt=""/></div>
+    <div className="menu-categories chip-row" role="group" aria-label="餐點分類">
+      {[{categoryId:null,name:'全部'},...menu.categories].map(item=><button type="button" key={item.categoryId??'all'} aria-pressed={category===item.categoryId} className={category===item.categoryId?'selected':''} onClick={()=>setCategory(item.categoryId)}>{item.name}</button>)}
+    </div>
+    <div className="product-list">{products.map((product,index)=><button className="product-card" type="button" key={product.productId} disabled={!product.available} onClick={()=>onOpenProduct(product.productId)}>
+      {product.imageUrl&&<img src={product.imageUrl} alt={product.imageAlt??''} loading={index===0?'eager':'lazy'}/>}
+      <span><small>{product.badge}</small><strong>{product.name}</strong><em>{product.description}</em><span><b className="money">{product.displayPriceLabel??publishedMoney(product.publishedUnitPriceMinor)}</b><i>{product.available?'':'暫時未能供應'}</i></span></span><b aria-hidden="true">＋</b>
+    </button>)}</div>
+    {!products.length&&<div className="empty-state" role="status"><h2>暫時沒有餐點資料</h2></div>}
+  </section>;
+}
+
+function PublishedChildOptions({product,selection,label,onToggle,onClear}:{product:CustomerProduct;selection:CustomerComboDraftSelection;label:string;onToggle:(groupId:string,optionId:string)=>void;onClear:(groupId:string)=>void}){
+  const options=customerChildOptionState(product,selection);
+  const validation=validateCustomerSelections(product,options);
+  if(!product.optionGroups.length)return null;
+  return <div className="taste-options" role="region" aria-label={`加配選項：${label}`} data-customer-child-options>
+    <h3>加配：{label}</h3>
+    {product.optionGroups.map(group=>{
+      const selected=options[group.optionGroupId]??[];
+      const single=customerChildOptionIsSingle(group);
+      const max=single?Math.min(1,group.maxSelections):group.maxSelections;
+      return <div key={group.optionGroupId}>
+        <h3>{group.name}（{Math.max(group.required?1:0,group.minSelections)}–{max} 項）</h3>
+        <div className="option-stack" role={single?'radiogroup':'group'} aria-label={group.name}>{group.options.map(option=>{
+          const checked=selected.includes(option.optionId);
+          const full=!checked&&(max===0||(!single&&selected.length>=max));
+          return <button type="button" key={option.optionId} role={single?'radio':'checkbox'} aria-checked={checked} disabled={!option.available||full} className={checked?'selected add-on-row':'add-on-row'} onClick={()=>onToggle(group.optionGroupId,option.optionId)}><i aria-hidden="true"/><strong>{option.name}</strong><b>{publishedMoney(option.publishedAdjustmentMinor)}</b></button>;
+        })}</div>
+        <button type="button" className="wide-secondary" aria-label={`清除${group.name}選擇`} disabled={!selected.length} onClick={()=>onClear(group.optionGroupId)}>清除選擇</button>
+      </div>;
+    })}
+    {!validation.ok&&<p role="status">{validation.issues.join('；')}</p>}
+  </div>;
+}
+
+export function PublishedProductScreen({product,menu,onBack,onAdd}:{product:CustomerProduct;menu:CustomerMenuSnapshot;onBack:()=>void;onAdd:(line:CustomerCartLine,origin:{left:number;top:number;width:number;height:number})=>void}){
+  const [options,setOptions]=useState<CustomerSelectionState>(()=>configuredCustomerSelections(product));
+  const [comboSelections,setComboSelections]=useState<CustomerComboSelectionState>([]);
+  const [withCombo,setWithCombo]=useState(false);
+  const [variationId,setVariationId]=useState<string>();
+  const [quantity,setQuantity]=useState(1);
+  const [note,setNote]=useState('');
+  const heroRef=useRef<HTMLDivElement>(null);
+  const combo=menu.combos?.find(row=>row.comboId===product.comboId);
+  const line=useMemo(()=>publishedCartLine(product,menu,options,comboSelections,withCombo,quantity,note,variationId),[product,menu,options,comboSelections,withCombo,quantity,note,variationId]);
+  useEffect(()=>{
+    const hero=heroRef.current;if(!hero)return;
+    let frame=0;
+    const update=()=>{frame=0;const progress=Math.min(Math.max((window.scrollY-40)/220,0),1);hero.style.setProperty('--product-hero-height',`${Math.round(270-progress*142)}px`);hero.style.setProperty('--product-hero-scale',(1-progress*.08).toFixed(3));};
+    const scroll=()=>{if(!frame)frame=requestAnimationFrame(update);};
+    update();window.addEventListener('scroll',scroll,{passive:true});
+    return()=>{window.removeEventListener('scroll',scroll);cancelAnimationFrame(frame);};
+  },[product.productId]);
+  return <section className="app-screen product-screen product-single-page" aria-labelledby="product-title">
+    <BackTitle title="餐點詳情" onBack={onBack}/>
+    <div className="product-hero" ref={heroRef}>{product.imageUrl&&<img src={product.imageUrl} alt={product.imageAlt??''}/>}</div>
+    <div className="product-copy"><small>{product.badge}</small><h2 id="product-title">{product.name}</h2><p>{product.description}</p><b className="money">{product.displayPriceLabel??publishedMoney(product.publishedUnitPriceMinor)}</b></div>
+    {product.variations?.length?<div className="option-section"><div className="option-heading"><span>1</span><h2>選擇規格</h2></div><div className="option-stack" role="radiogroup" aria-label="規格">{product.variations.map(row=><button key={row.variationId} type="button" role="radio" aria-checked={variationId===row.variationId} disabled={!row.available} className={variationId===row.variationId?'selected':''} onClick={()=>setVariationId(row.variationId)}>{row.name}</button>)}</div></div>:null}
+    {combo&&<div className="option-section"><div className="option-heading"><span>1</span><h2>選擇組合</h2></div><div className="option-stack" role="radiogroup" aria-label="組合"><button type="button" role="radio" aria-checked={!withCombo} className={!withCombo?'selected':''} onClick={()=>setWithCombo(false)}>單點</button><button type="button" role="radio" aria-checked={withCombo} className={withCombo?'selected':''} onClick={()=>setWithCombo(true)}>{combo.name}<b>{publishedMoney(combo.publishedBasePriceMinor)}</b></button></div>
+      {withCombo&&combo.addonPoolIds.map(poolId=>{const pool=menu.comboPools?.find(row=>row.poolId===poolId);return pool?<div key={poolId}>{pool.groups.map(group=><div key={group.groupId}><h3>{group.name}</h3><div className="option-stack" role="group" aria-label={group.name}>{group.subPools.flatMap(subPool=>subPool.choices.map(choice=>{
+        const selection=comboSelections.find(row=>row.poolId===poolId&&row.groupId===group.groupId&&row.subPoolId===subPool.subPoolId&&row.choiceId===choice.choiceId);
+        const checked=Boolean(selection);
+        const child=choice.choiceType==='PRODUCT'?menu.products.find(row=>row.productId===choice.productId):undefined;
+        return <Fragment key={`${subPool.subPoolId}:${choice.choiceId}`}><button type="button" role="checkbox" aria-checked={checked} disabled={!choice.available} className={checked?'selected':''} onClick={()=>setComboSelections(current=>toggleCustomerComboSelection(current,pool,group,subPool.subPoolId,choice.choiceId))}><i/><strong>{choice.label}</strong><b>{publishedMoney(subPool.publishedAdjustmentMinor+choice.publishedAdjustmentMinor)}</b></button>
+          {selection&&choice.choiceType==='PRODUCT'&&(child?.available?<PublishedChildOptions product={child} selection={selection} label={`${pool.name} / ${group.name} / ${choice.label}`} onToggle={(groupId,optionId)=>setComboSelections(current=>toggleCustomerChildOption(current,child,selection,groupId,optionId))} onClear={groupId=>setComboSelections(current=>clearCustomerChildOptionGroup(current,child,selection,groupId))}/>:<p role="status">加配餐點資料待同步或暫停供應，請重新選擇。</p>)}
+        </Fragment>;
+      }))}</div></div>)}</div>:<p key={poolId}>組合資料待同步</p>;})}
+    </div>}
+    {product.optionGroups.length>0&&<div className="option-section taste-options" role="region" aria-label={`${withCombo?'主餐':'餐點'}：${product.name}`}><div className="option-heading"><span>2</span><h2>{withCombo?'主餐口味與加配':'口味與加配'}</h2></div>{product.optionGroups.map(group=><div key={group.optionGroupId}><h3>{group.name}（{Math.max(group.required?1:0,group.minSelections)}–{group.maxSelections} 項）</h3><div className="option-stack" role="group" aria-label={group.name}>{group.options.map(option=>{
+      const checked=options[group.optionGroupId]?.includes(option.optionId)??false;
+      const single=customerChildOptionIsSingle(group);
+      return <button type="button" key={option.optionId} role={single?'radio':'checkbox'} aria-checked={checked} disabled={!option.available} className={checked?'selected add-on-row':'add-on-row'} onClick={()=>setOptions(current=>toggleCustomerSelection(current,single?{...group,maxSelections:Math.min(1,group.maxSelections)}:group,option.optionId))}><i/><strong>{option.name}</strong><b>{publishedMoney(option.publishedAdjustmentMinor)}</b></button>;
+    })}</div></div>)}</div>}
+    <div className="option-section finishing-section"><div className="option-heading"><span>3</span><h2>數量與備註</h2></div><div className="quantity-row"><strong>數量</strong><span><button type="button" aria-label="減少數量" onClick={()=>setQuantity(value=>Math.max(1,value-1))}>−</button><b>{quantity}</b><button type="button" aria-label="增加數量" onClick={()=>setQuantity(value=>value+1)}>＋</button></span></div><label className="note-field">特別備註<textarea value={note} onChange={event=>setNote(event.target.value)} rows={3}/></label></div>
+    {!line&&<p role="status">請完成必選項目；缺少價格或配置資料時，暫時未能加入。</p>}
+    <div className="sticky-action"><span><small>已發布資料試算</small><b>{publishedMoney(line?line.publishedUnitPriceMinor!*line.quantity:null)}</b></span><button type="button" disabled={!line} onClick={event=>{if(!line)return;const rect=heroRef.current?.getBoundingClientRect()??event.currentTarget.getBoundingClientRect();onAdd(line,rect);}}>加入記憶罐</button></div>
+  </section>;
+}
+
+export function PublishedJarScreen({state,controller,onBack,onBrowse,onCheckout}:{state:CustomerConsumerState;controller:CustomerConsumerController;onBack:()=>void;onBrowse:()=>void;onCheckout:()=>void}){
+  const items=state.workspace.cart;
+  const count=items.reduce((sum,row)=>sum+row.quantity,0);
+  const level=memoryJarLevel(count);
+  const quote=quotePublishedCart(items,state.snapshot?.menu);
+  const repairs=publishedCartRepairs(items,state.snapshot?.menu);
+  return <section className="app-screen jar-screen"><BackTitle title="記憶罐" onBack={onBack}/><div className={`jar-heading ${level}`}><img src={level==='full'?A.memoryJarFull:level==='partial'?A.memoryJarPartial:A.memoryJarEmpty} alt=""/><div><h2>記憶罐</h2><p>共有 {count} 件餐點</p></div></div>
+    <div className="jar-list">{items.map(line=><article className="jar-item" key={line.lineId}>{state.snapshot?.menu?.products.find(row=>row.productId===line.productId)?.imageUrl&&<img src={state.snapshot.menu.products.find(row=>row.productId===line.productId)!.imageUrl} alt=""/>}<div><h3>{line.productName}</h3><p>{[line.selectedVariationName,line.combo?.comboName,...line.selections.map(row=>row.optionName),...(line.combo?.selections.map(row=>row.choiceLabel)??[])].filter(Boolean).join('・')}</p><small>{line.note}</small><b>{publishedMoney(line.publishedUnitPriceMinor===undefined?undefined:line.publishedUnitPriceMinor*line.quantity)}</b></div><button className="jar-remove" type="button" disabled={state.busy} onClick={()=>controller.removeLine(line.lineId)}>移除</button><div className="mini-stepper"><button type="button" disabled={state.busy} aria-label={`減少${line.productName}數量`} onClick={()=>controller.quantity(line.lineId,Math.max(1,line.quantity-1))}>−</button><b>{line.quantity}</b><button type="button" disabled={state.busy} aria-label={`增加${line.productName}數量`} onClick={()=>controller.quantity(line.lineId,line.quantity+1)}>＋</button></div></article>)}</div>
+    {repairs.map(row=><p role="status" key={row.lineId}>{row.title}：{row.detail}</p>)}<button className="jar-add-more" type="button" onClick={onBrowse}>繼續揀餐</button>
+    {items.length>0&&<div className="sticky-action"><span><small>已發布資料試算</small><b>{publishedMoney(quote?.totalMinor)}</b></span><button type="button" disabled={state.busy||!quote||quote.freshness!=='CURRENT'||repairs.length>0} onClick={onCheckout}>一次過結帳</button></div>}
+  </section>;
+}
+
+export function PublishedCheckoutScreen({state,controller,onBack,onViewOrders}:{state:CustomerConsumerState;controller:CustomerConsumerController;onBack:()=>void;onViewOrders:()=>void}){
+  const [step,setStep]=useState(state.intent&&state.intent.state!=='DRAFT'?2:0);
+  const [error,setError]=useState('');
+  const [uploading,setUploading]=useState(false);
+  const {checkout,cart}=state.workspace;
+  const quote=quotePublishedCart(cart,state.snapshot?.menu);
+  const channels=state.snapshot?.paymentChannels??[];
+  const next=()=>{
+    if(step===0&&(!checkout.name.trim()||checkout.phone.replace(/\D/g,'').length<8)){setError('請填寫稱呼及有效電話號碼。');return;}
+    if(step===1&&checkout.paymentMethod==='ELECTRONIC'&&checkout.paymentEvidence?.state!=='UPLOADED'){setError('請先上載付款憑證。');return;}
+    setError('');setStep(value=>Math.min(2,value+1));
+  };
+  const hasReceipt=state.intent?.state==='DELIVERED';
+  const awaiting=state.intent?.state==='PENDING'||state.intent?.state==='UNKNOWN';
+  return <section className="app-screen checkout-screen"><BackTitle title={['取餐資料','付款方式','確認內容'][step]} onBack={()=>step?setStep(value=>value-1):onBack()}/><div className="progress-steps"><i className="done">1</i><span/><i className={step>=1?'done':''}>2</i><span/><i className={step>=2?'done':''}>3</i></div>
+    {step===0&&<div className="checkout-stack"><label>稱呼<input value={checkout.name} disabled={state.busy} onChange={event=>controller.checkout({...checkout,name:event.target.value})} autoComplete="name"/></label><label>電話<input value={checkout.phone} disabled={state.busy} onChange={event=>controller.checkout({...checkout,phone:event.target.value})} inputMode="tel" autoComplete="tel"/></label><div className="pickup-card"><h2>{state.snapshot?.store?.storeName}</h2><p>{state.snapshot?.store?.etaLabel}</p></div></div>}
+    {step===1&&<div className="checkout-stack payment-stack"><div className="payment-method-options" role="radiogroup" aria-label="可用付款方式"><button type="button" role="radio" disabled={state.busy} aria-checked={checkout.paymentMethod==='PAY_AT_STORE'} onClick={()=>controller.checkout({...checkout,paymentMethod:'PAY_AT_STORE',paymentChannelId:undefined,paymentChannelLabel:undefined,paymentEvidence:undefined})}>到店付款</button>{channels.map(channel=><button key={channel.channelId} type="button" role="radio" disabled={state.busy||!channel.qrImageUrl} aria-checked={checkout.paymentMethod==='ELECTRONIC'&&checkout.paymentChannelId===channel.channelId} onClick={()=>controller.checkout({...checkout,paymentMethod:'ELECTRONIC',paymentChannelId:channel.channelId,paymentChannelLabel:channel.label,paymentEvidence:undefined})}>{channel.label}</button>)}</div>
+      {checkout.paymentMethod==='ELECTRONIC'&&<div className="qr-preview">{channels.find(row=>row.channelId===checkout.paymentChannelId)?.qrImageUrl&&<img src={channels.find(row=>row.channelId===checkout.paymentChannelId)!.qrImageUrl} alt="門店發布的付款 QR"/>}<p>付款截圖只作憑證，仍需門店核對。</p><label htmlFor="published-payment-proof">上載付款憑證<input id="published-payment-proof" type="file" accept="image/*" disabled={state.busy||uploading||state.connection!=='READY'} onChange={async event=>{const file=event.target.files?.[0];if(!file)return;setUploading(true);try{await controller.uploadEvidence(file);setError('');}catch(cause){setError(cause instanceof Error?cause.message:'未能上載憑證，請重試。');}finally{setUploading(false);}}}/></label>{checkout.paymentEvidence?.state==='UPLOADED'&&<p>憑證已上載，等待門店核對。</p>}</div>}
+    </div>}
+    {step===2&&<div className="checkout-stack"><div className="summary-card"><h2>餐點內容</h2>{cart.map(line=><p key={line.lineId}>{line.productName} × {line.quantity}</p>)}<span>稱呼／電話</span><b>{checkout.name}／{checkout.phone}</b><span>已發布資料試算</span><b>{publishedMoney(quote?.totalMinor)}</b></div>{state.intent&&<div className="status-note" role="status"><b>{hasReceipt?'門店已回覆原本提交':awaiting?'正在等待原本提交的結果':state.intent.lastMessage}</b><span>{state.intent.canonicalDisplay}</span></div>}{state.message&&<p role="status">{state.message}</p>}{hasReceipt?<button className="wide-secondary" type="button" onClick={onViewOrders}>查看訂單</button>:awaiting?<button className="refresh-status" type="button" disabled={state.busy} onClick={()=>void controller.readback()}>查詢原本提交</button>:null}</div>}
+    {hasReceipt&&state.result?.state==='CONFIRMED'&&<div className="status-note" role="status"><b>門店回覆金額</b><span>{publishedMoney(state.result.totalMinor)}</span></div>}
+    {error&&<p className="form-error" role="alert">{error}</p>}
+    {!hasReceipt&&!awaiting&&<div className="sticky-action"><span><small>已發布資料試算</small><b>{publishedMoney(quote?.totalMinor)}</b></span><button type="button" disabled={state.busy||uploading||state.connection!=='READY'||(step===2&&!state.snapshot?.store?.channelAvailable)} onClick={()=>step===2?void controller.submit():next()}>{state.busy?'正在提交…':step===2?'確認提交':'下一步'}</button></div>}
+  </section>;
+}
 
 export function MenuScreen({onOpenProduct,onBack}:Readonly<{
   onOpenProduct:(id:string)=>void;

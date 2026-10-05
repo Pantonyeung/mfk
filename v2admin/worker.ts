@@ -1,6 +1,7 @@
 import {createMfkAdminConfigEnvelope,validateMfkAdminConfigAck,validateMfkAdminConfigEnvelope} from '../contracts/admin-config-sync-v1.ts';
 import {validateSmtProjectionBatch} from '../contracts/smt-projection-v1.ts';
 import {MFK_ADMIN_REFUND_SCHEMA,validateAdminRefundEvent} from '../contracts/admin-refund-v1.ts';
+import {customerReorderIntentFromCart} from '../contracts/customer-cloud-v1.ts';
 import {KeetaRuntimeStore} from './keeta-runtime.ts';
 import {CustomerRuntimeStore} from './customer-runtime.ts';
 export {KeetaRuntimeStore,CustomerRuntimeStore};
@@ -543,7 +544,7 @@ function customerPickupException(input){
   };
 }
 function customerReorderIntentProjection(input){
-  return rows(input).flatMap(rawLine=>{
+  return customerReorderIntentFromCart(rows(input).flatMap(rawLine=>{
     const line=row(rawLine);
     const productId=String(line.productId||'').trim();
     const productName=String(line.productName||'').trim();
@@ -565,20 +566,22 @@ function customerReorderIntentProjection(input){
       const choiceType=['PRODUCT','LABEL','NONE'].includes(String(selection.choiceType||''))?String(selection.choiceType):'LABEL';
       if(!poolId||!groupId||!subPoolId||!choiceId)return[];
       const product=String(selection.productId||'').trim();
-      return[{poolId,groupId,subPoolId,choiceId,choiceType,choiceLabel:String(selection.choiceLabel||choiceId),...(product?{productId:product}:{})}];
+      return[{poolId,groupId,subPoolId,choiceId,choiceType,choiceLabel:String(selection.choiceLabel||choiceId),...(product?{productId:product}:{}),
+        ...(selection.optionSelections!==undefined?{optionSelections:selection.optionSelections}:{})}];
     });
     const selectedVariationId=String(line.selectedVariationId||'').trim();
     const selectedVariationName=String(line.selectedVariationName||'').trim();
     const note=String(line.note||'').trim();
     return[{
       productId,productName,quantity,
+      ...(line.optionSelections!==undefined?{optionSelections:line.optionSelections}:{}),
       ...(selectedVariationId?{selectedVariationId}:{}),
       ...(selectedVariationName?{selectedVariationName}:{}),
       selections,
       ...(comboId&&comboName?{combo:{comboId,comboName,selections:comboSelections}}:{}),
       ...(note?{note}:{}),
     }];
-  });
+  }));
 }
 function customerPaymentStatusLabel(order){
   const state=String(order.paymentVerificationState||'').trim().toUpperCase();
@@ -690,7 +693,7 @@ function customerPublicSnapshot(active,customerOrders=[],runtimeSellability=[]){
     const link=row(raw),productId=String(link.productId||''),setId=String(link.setId||'');
     if(!productId||!setId)continue;
     const current=linksByProduct.get(productId)||[];
-    current.push({setId});
+    current.push({setId,...(Array.isArray(link.defaultOptionIds)?{defaultOptionIds:[...link.defaultOptionIds]}:{})});
     linksByProduct.set(productId,current);
   }
   const catalogProducts=rows(catalog.products);
@@ -825,7 +828,9 @@ function customerPublicSnapshot(active,customerOrders=[],runtimeSellability=[]){
           name:String(set.name||set.id||'選項'),
           required:set.required===true,
           minSelections:Math.max(0,Number(set.min)||0),
-          maxSelections:Math.max(1,Number(set.max)||1),
+          maxSelections:set.max===0?0:Math.max(1,Number(set.max)||1),
+          ...(set.selection==='SINGLE'||set.selection==='MULTI'?{selection:set.selection}:{}),
+          ...(link.defaultOptionIds!==undefined?{defaultOptionIds:[...link.defaultOptionIds]}:{}),
           options,
         }];
       });

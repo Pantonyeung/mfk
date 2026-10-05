@@ -41,6 +41,8 @@ export interface MfpCustomerExternalIntent extends MfpExternalIntentBase{
   readonly evidenceReview:MfpPaymentEvidenceReview;
   readonly createdAt:string;
   readonly items:readonly MfpCustomerExternalItem[];
+  /** Complete Customer cart projected into the existing formal quote intent shape. */
+  readonly formalIntent?:Readonly<Record<string,unknown>>;
 }
 
 export interface MfpKeetaExternalItem{
@@ -125,7 +127,7 @@ export interface MfpExternalReadModel{
 }
 
 export type MfpExternalAdapterAction=
-  |Readonly<{kind:'ACK_ACCEPTED';externalKind:MfpExternalIntent['kind'];identity:string;canonicalOrderId:string;providerMessageId?:string}>
+  |Readonly<{kind:'ACK_ACCEPTED';externalKind:MfpExternalIntent['kind'];identity:string;submissionId?:string;idempotencyKey?:string;canonicalOrderId:string;canonicalDisplay?:string;committedAt?:string;totalMinor?:number;providerMessageId?:string}>
   |Readonly<{kind:'CUSTOMER_EVIDENCE_REVIEW';submissionId:string;idempotencyKey:string;evidenceRef:string;evidenceReview:Exclude<MfpPaymentEvidenceReview,'NOT_REQUIRED'|'UNREVIEWED'>}>
   |Readonly<{kind:'CUSTOMER_PENDING_CANCEL';submissionId:string;idempotencyKey:string;reason:string}>
   |Readonly<{kind:'CUSTOMER_MODIFICATION_PROPOSE';submissionId:string;idempotencyKey:string;proposal:string}>
@@ -195,6 +197,7 @@ function validatePendingIntent(intent:MfpExternalIntent){
   revision(intent.revision);
   externalIdentity(intent);
   if(intent.kind==='CUSTOMER'){
+    if(!intent.formalIntent||typeof intent.formalIntent!=='object'||Array.isArray(intent.formalIntent))throw new Error('MFP_CUSTOMER_FORMAL_INTENT_REQUIRED');
     if(intent.paymentMethod==='ELECTRONIC'&&(intent.evidenceReview!=='VERIFIED'||!intent.paymentEvidenceRef))throw new Error('MFP_CUSTOMER_PAYMENT_EVIDENCE_NOT_VERIFIED');
   }else{
     if(!Number.isSafeInteger(intent.providerShopId)||intent.providerShopId<1)throw new Error('MFP_KEETA_PROVIDER_SHOP_INVALID');
@@ -547,7 +550,9 @@ function commandForIntent(intent:MfpExternalIntent,createdAt:string):Omit<MfpSto
       source:'MORE_FUN_APP',externalIdentity:externalIdentity(intent),submissionId:intent.submissionId,
       idempotencyKey:intent.idempotencyKey,serviceMode:intent.serviceMode,paymentMethod:intent.paymentMethod,
       paymentChannelId:intent.paymentChannelId,paymentEvidenceRef:intent.paymentEvidenceRef,
-      paymentEvidenceReview:intent.evidenceReview,productIds:Object.freeze([...intent.productIds]),
+      paymentEvidenceReview:intent.evidenceReview,customerDisplayName:intent.customerDisplayName,phone:intent.phone,
+      previewAmountMinor:intent.previewAmountMinor,customerMenuRevision:intent.revision,
+      intent:intent.formalIntent,productIds:Object.freeze([...intent.productIds]),
     }):Object.freeze({
       source:'KEETA',externalIdentity:externalIdentity(intent),providerShopId:intent.providerShopId,
       providerOrderId:intent.providerOrderId,providerMessageId:intent.providerMessageId,fingerprint:intent.fingerprint,
@@ -592,7 +597,9 @@ export function createMfpExternalAdmissionSession(input:{
         try{
           const ack=await input.adapter.submitExternalAction(Object.freeze({
             kind:'ACK_ACCEPTED',externalKind:input.intent.kind,identity:externalIdentity(input.intent),
-            canonicalOrderId:order.orderId,
+            ...(input.intent.kind==='CUSTOMER'?{submissionId:input.intent.submissionId,idempotencyKey:input.intent.idempotencyKey}:{}),
+            canonicalOrderId:order.orderId,canonicalDisplay:order.displayNumber,committedAt:order.createdAt,
+            totalMinor:order.recognizedAmountMinor+order.outstandingAmountMinor,
             ...(input.intent.kind==='KEETA'?{providerMessageId:input.intent.providerMessageId}:{}),
           }));
           ackState=ack.state;

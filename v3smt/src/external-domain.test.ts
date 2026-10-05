@@ -45,6 +45,13 @@ const customer:MfpCustomerExternalIntent=Object.freeze({
   status:'PENDING',attentionCode:null,canonicalOrderId:null,
   productIds:Object.freeze(['P1']),
   items:Object.freeze([Object.freeze({lineId:'C-L1',name:'飯團',quantity:1,previewUnitMinor:5200})]),
+  formalIntent:Object.freeze({
+    schema:'mfp.ordering.intent.draft.v1',draftOnly:true,checkoutReady:true,pricing:'LOCAL_PREVIEW_FROM_PUBLISHED_FACTS',
+    serviceMode:'takeaway',lines:Object.freeze([Object.freeze({
+      cartLineId:'C-L1',kind:'PRODUCT',productId:'P1',quantity:1,serviceMode:'takeaway',
+      optionSelections:Object.freeze([]),comboSelections:Object.freeze([]),
+    })]),
+  }),
 });
 
 const keeta:MfpKeetaExternalIntent=Object.freeze({
