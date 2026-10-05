@@ -1,5 +1,6 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {prepareV3BusinessConfigurationExtract} from './business-config-extract.ts';
 
 const snapshot=()=>({
@@ -13,7 +14,7 @@ const snapshot=()=>({
   staff:[{id:'staff-secret',pin:'112233'}],staffAuth:{password:'do-not-export'},
   customers:[{email:'private@example.test'}],transactionHistory:[{amount:99}],unselectedBusiness:{keepOutside:true},
 });
-const envelope=(value:Record<string,unknown>=snapshot())=>createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T05:00:00.000Z',adminFingerprint:'fnv1a32:5dabb5d9',snapshot:value});
+const envelope=(value:Record<string,unknown>=snapshot())=>browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T05:00:00.000Z',adminFingerprint:'fnv1a32:5dabb5d9',snapshot:value}));
 function serve(value:unknown,status=200){const fetcher=vi.fn(async()=>new Response(JSON.stringify(value),{status}));vi.stubGlobal('fetch',fetcher);return fetcher;}
 const prepare=()=>prepareV3BusinessConfigurationExtract({storeId:'MF01',sessionToken:'session-only-for-existing-read'});
 afterEach(()=>vi.unstubAllGlobals());
@@ -33,6 +34,8 @@ describe('selected canonical business configuration extract',()=>{
     expect(JSON.stringify(active)).toBe(before);
     expect(result.source).toMatchObject({schema:active.schema,storeId:'MF01',revision:27,publishedAt:active.publishedAt,adminFingerprint:active.adminFingerprint,canonicalFingerprint:active.fingerprint,kind:'AUTHENTICATED_CANONICAL_ACTIVE_READ'});
     expect(result.source.canonicalFingerprint).not.toBe(result.source.adminFingerprint);
+    expect(result.source.schema).toBe('MFK_ADMIN_BROWSER_ACTIVE_READBACK_V1');expect(result.source.canonicalFingerprint).toBe(active.sourceFingerprint);expect(result.source.revision).toBe(active.sourceRevision);
+    expect(result.source.identityVerification).toBe('Authenticated browser-safe readback; canonical source identity aliases validated; not a cryptographic signature');
     expect(result.inventory.catalog).toMatchObject({kind:'object',collections:{products:1,combos:1,categories:1}});
     expect(result.inventory.logicalPrinters).toMatchObject({kind:'array',entries:1});
     expect(result.exclusions.topLevelFields).toEqual(['customers','staff','staffAuth','transactionHistory','unselectedBusiness']);
@@ -80,9 +83,13 @@ describe('selected canonical business configuration extract',()=>{
   it.each([null,42,'not-a-section'])('rejects malformed business section %s',async value=>{
     serve(envelope({...snapshot(),optionCenter:value}));await expect(prepare()).rejects.toThrow('SECTION_INVALID');
   });
-  it.each(['password','passwordHash','PIN','pin_hash','accessToken','sessionToken','api_key','credentials','staffAuth','customerEmail','customers','transactionHistory','email','phoneNumber','customerFullName','customerEmailAddress','customerPhoneNumber','orderHistory','staffRecords','auth','contactName'])('blocks nested excluded field %s instead of redacting it',async key=>{
+  it.each(['PIN','pin_hash','sessionToken','api_key','staffAuth','customerEmail','customers','transactionHistory','email','phoneNumber','customerFullName','customerEmailAddress','customerPhoneNumber','orderHistory','staffRecords','auth','contactName'])('blocks nested excluded field %s instead of redacting it',async key=>{
     serve(envelope({...snapshot(),catalog:{products:[{id:'p1',extension:{[key]:'sensitive-test-value'}}]}}));
     await expect(prepare()).rejects.toThrow('BUSINESS_EXTRACT_EXCLUDED_PATH:/catalog/products/0/extension/'+key);
+  });
+  it.each(['password','passwordHash','accessToken','credentials'])('rejects private browser field %s before extraction',async key=>{
+    const active=envelope();serve({...active,snapshot:{...active.snapshot,catalog:{products:[{id:'p1',extension:{[key]:'sensitive-test-value'}}]}}});
+    await expect(prepare()).rejects.toThrow(/^BUSINESS_EXTRACT_CANONICAL_READ_FAILED$/);
   });
   it('blocks credential-bearing URLs within business data without displaying the secret',async()=>{
     serve(envelope({...snapshot(),catalog:{products:[{imageUrl:'https://user:secret@example.test/image'}]}}));
@@ -155,8 +162,8 @@ describe('selected canonical business configuration extract',()=>{
   it('never echoes excluded values from provider or nested-field rejection errors',async()=>{
     serve({message:'request failed: '+JSON.stringify({staffAuth:{password:'private-provider-value'}})},500);
     await expect(prepare()).rejects.toThrow(/^BUSINESS_EXTRACT_CANONICAL_READ_FAILED$/);
-    serve(envelope({...snapshot(),catalog:{products:[{id:'p1',password:'private-nested-value'}]}}));
-    await expect(prepare()).rejects.toThrow(/^BUSINESS_EXTRACT_EXCLUDED_PATH:\/catalog\/products\/0\/password$/);
+    const active=envelope();serve({...active,snapshot:{...active.snapshot,catalog:{products:[{id:'p1',password:'private-nested-value'}]}}});
+    await expect(prepare()).rejects.toThrow(/^BUSINESS_EXTRACT_CANONICAL_READ_FAILED$/);
   });
   it('rejects failed fresh read instead of exporting stale cached input',async()=>{
     serve({code:'EXPIRED_SESSION'},401);await expect(prepare()).rejects.toThrow('BUSINESS_EXTRACT_CANONICAL_READ_FAILED');

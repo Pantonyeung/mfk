@@ -1,6 +1,7 @@
 import {describe,expect,it,vi} from 'vitest';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {V3FormalDraftProvider,v3FormalDraftQueryKey} from './formal-draft.tsx';
 import {FormalPublishPage} from './formal-publish-pages.tsx';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -44,7 +45,7 @@ describe('POS tender configuration UI',()=>{
   });
   it('offers in-app recovery from publish preflight without a session-destroying navigation',()=>{
     const snapshot={catalog:{products:[]}},client=new QueryClient();
-    const canonical=createMfkAdminConfigEnvelope({storeId:'MF01',revision:1,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a1',snapshot});
+    const canonical=browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({storeId:'MF01',revision:1,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a1',snapshot}));
     client.setQueryData(v3FormalDraftQueryKey('MF01'),{schema:'MFK_ADMIN_DRAFT_V1',storeId:'MF01',draftId:'d1',baseFingerprint:canonical.fingerprint,basePublishedAt:canonical.publishedAt,draftRevision:1,snapshot,updatedAt:canonical.publishedAt,updatedByStaffId:'owner'});
     const html=renderToStaticMarkup(<QueryClientProvider client={client}><V3FormalDraftProvider canonical={canonical} storeId="MF01" sessionToken="test"><FormalPublishPage onNavigate={vi.fn()}/></V3FormalDraftProvider></QueryClientProvider>);
     expect(html).toContain('POS_TENDER_POLICY_REQUIRED');

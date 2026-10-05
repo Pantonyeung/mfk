@@ -1,4 +1,3 @@
-import type {MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
 import {
   validateMfkAdminBrowserActiveReadback,
   type MfkAdminBrowserActiveReadback,
@@ -41,7 +40,7 @@ export async function readV3CanonicalAdminActive(input:{
   return readback;
 }
 
-export function summarizeV3Canonical(envelope:MfkAdminConfigEnvelope|MfkAdminBrowserActiveReadback){
+export function summarizeV3Canonical(envelope:MfkAdminBrowserActiveReadback){
   const catalog=envelope.snapshot.catalog&&typeof envelope.snapshot.catalog==='object'&&!Array.isArray(envelope.snapshot.catalog)
     ?envelope.snapshot.catalog as Record<string,unknown>
     :{};

@@ -1,11 +1,12 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {publishV3FormalDraft,putV3FormalDraft,type V3FormalAdminDraft} from './formal-draft.tsx';
 import {createInitialFormalPosTenders,readFormalPosTenders,writeFormalPosTenders} from './formal-pos-tenders.ts';
 
 afterEach(()=>vi.unstubAllGlobals());
 const initial=()=>createInitialFormalPosTenders({catalog:{products:[]},unrelated:{keep:true}});
-const canonical=(snapshot:Record<string,unknown>)=>createMfkAdminConfigEnvelope({storeId:'MF01',revision:7,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-7',snapshot});
+const canonical=(snapshot:Record<string,unknown>)=>browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({storeId:'MF01',revision:7,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-7',snapshot}));
 const draft=(snapshot:Record<string,unknown>):V3FormalAdminDraft=>({schema:'MFK_ADMIN_DRAFT_V1',storeId:'MF01',draftId:'draft-1',baseFingerprint:canonical(initial()).fingerprint,basePublishedAt:'2026-10-03T00:00:00.000Z',draftRevision:3,snapshot,updatedAt:'2026-10-03T01:00:00.000Z',updatedByStaffId:'owner'});
 
 describe('POS tender policy in the existing formal API',()=>{

@@ -3,6 +3,7 @@ import {act,create} from 'react-test-renderer';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {V3FormalDraftProvider,useV3FormalDraft,v3FormalDraftQueryKey} from './formal-draft.tsx';
 import {createInitialFormalPosTenders,readFormalPosTenders,writeFormalPosTenders} from './formal-pos-tenders.ts';
 
@@ -12,7 +13,7 @@ describe('formal draft optimistic-lock integrity',()=>{
   it('never pairs an old snapshot with a newer lock if refetch updates cache before the async mutation runs',async()=>{
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
     const snapshot=createInitialFormalPosTenders({catalog:{products:[]},unknownDomain:{value:'old'}});
-    const canonical=createMfkAdminConfigEnvelope({storeId:'MF01',revision:7,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-7',snapshot});
+    const canonical=browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({storeId:'MF01',revision:7,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-7',snapshot}));
     const current={schema:'MFK_ADMIN_DRAFT_V1',storeId:'MF01',draftId:'d',baseFingerprint:canonical.fingerprint,basePublishedAt:canonical.publishedAt,draftRevision:3,snapshot,updatedAt:canonical.publishedAt,updatedByStaffId:'owner'};
     const newer={...current,draftRevision:4,snapshot:{...snapshot,unknownDomain:{value:'new concurrent server data'}}};
     const client=new QueryClient({defaultOptions:{queries:{enabled:false}}});

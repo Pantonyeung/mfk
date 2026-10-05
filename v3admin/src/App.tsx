@@ -14,7 +14,7 @@ import {v3AdminPreviewRequested,v3AdminConfigurationWritesEnabled} from './relea
 import {scopeFromSession} from './scope.ts';
 import {V3_ADMIN_STATE_AUTHORITY,resetV3AdminServerQueries,useV3AdminUi} from './state-authority.ts';
 import {V3FormalDraftProvider,useV3FormalDraft} from './formal-draft.tsx';
-import type {MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import type {MfkAdminBrowserActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {V3PreservationScreen} from './preservation-screen.tsx';
 import {prepareV3BusinessConfigurationExtract} from './business-config-extract.ts';
 import {V3ReadModelProvider,useV3ReadModels} from './formal-read-model.tsx';
@@ -109,7 +109,7 @@ function AuthenticatedAdminShell({
 }:{
   storeId:string;
   session:V3AdminSession;
-  canonical:MfkAdminConfigEnvelope;
+  canonical:MfkAdminBrowserActiveReadback;
   canonicalState:'pending'|'error'|'fresh'|'refreshing'|'stale';
   releaseStatus:ReactNode;
   backendSha?:string;

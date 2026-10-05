@@ -1,3 +1,5 @@
+import {validateMfkAdminConfigEnvelope} from './admin-config-sync-v1.ts';
+
 export const MFK_ADMIN_BROWSER_ACTIVE_READBACK_SCHEMA='MFK_ADMIN_BROWSER_ACTIVE_READBACK_V1' as const;
 
 export interface MfkAdminBrowserActiveReadback{
@@ -13,6 +15,31 @@ export interface MfkAdminBrowserActiveReadback{
 }
 
 const PRIVATE_KEY=/(?:pinVerifier|hashHex|saltHex|credential(?:Hash)?|providerSecret(?:s)?|adminSecret(?:s)?|password|privateKey|apiKey|accessToken|refreshToken)/i;
+
+export function browserSafeAdminActiveReadback(active:unknown):MfkAdminBrowserActiveReadback{
+  const canonical=validateMfkAdminConfigEnvelope(active);
+  const project=(value:unknown):unknown=>{
+    if(Array.isArray(value))return value.map(project);
+    if(!value||typeof value!=='object')return value;
+    const output:Record<string,unknown>={};
+    for(const [key,item] of Object.entries(value)){
+      if(PRIVATE_KEY.test(key))continue;
+      output[key]=project(item);
+    }
+    return output;
+  };
+  return Object.freeze({
+    schema:MFK_ADMIN_BROWSER_ACTIVE_READBACK_SCHEMA,
+    storeId:canonical.storeId,
+    revision:canonical.revision,
+    sourceRevision:canonical.revision,
+    publishedAt:canonical.publishedAt,
+    adminFingerprint:canonical.adminFingerprint,
+    fingerprint:canonical.fingerprint,
+    sourceFingerprint:canonical.fingerprint,
+    snapshot:project(canonical.snapshot) as Readonly<Record<string,unknown>>,
+  });
+}
 
 function object(value:unknown,code:string):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value))throw new Error(code);

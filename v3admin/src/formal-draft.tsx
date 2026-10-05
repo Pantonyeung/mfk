@@ -1,7 +1,7 @@
 import {assertFormalOptionReadiness} from './formal-option-readiness.ts';
 import {createContext,useContext,useEffect,useRef,type ReactNode} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
-import type {MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import type {MfkAdminBrowserActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {v3AdminCanonicalQueryKey} from './canonical.ts';
 import {prepareV3BusinessConfigurationExtract,type V3BusinessConfigurationExtract} from './business-config-extract.ts';
 import {assertFormalPosTenderTransition,hasFormalPosTenders} from './formal-pos-tenders.ts';
@@ -104,7 +104,7 @@ export async function readV3FormalDraft(input:{storeId:string;sessionToken:strin
 export async function putV3FormalDraft(input:{
   storeId:string;
   sessionToken:string;
-  canonical:MfkAdminConfigEnvelope;
+  canonical:MfkAdminBrowserActiveReadback;
   currentDraft:V3FormalAdminDraft|null;
   snapshot:Record<string,unknown>;
 }):Promise<V3FormalAdminDraft>{
@@ -139,7 +139,7 @@ export async function deleteV3FormalDraft(input:{storeId:string;sessionToken:str
   return parseResponse(response);
 }
 
-export async function publishV3FormalDraft(input:{storeId:string;sessionToken:string;canonical:MfkAdminConfigEnvelope;draft:V3FormalAdminDraft}){
+export async function publishV3FormalDraft(input:{storeId:string;sessionToken:string;canonical:MfkAdminBrowserActiveReadback;draft:V3FormalAdminDraft}){
   assertFormalPosTenderTransition(input.canonical.snapshot as Record<string,unknown>,input.draft.snapshot);
   assertFormalOptionReadiness(input.draft.snapshot);
   const response=await fetch(endpoint('/api/admin-browser/draft/publish',input.storeId),{
@@ -190,7 +190,7 @@ export async function readV3FormalVersions(input:{storeId:string;sessionToken:st
 export async function rollbackV3FormalVersion(input:{
   storeId:string;
   sessionToken:string;
-  canonical:MfkAdminConfigEnvelope;
+  canonical:MfkAdminBrowserActiveReadback;
   targetFingerprint:string;
   reason:string;
   operationId:string;
@@ -246,7 +246,7 @@ function validateCreatedProduct(value:unknown):V3FormalCreatedProduct{
 export async function createV3FormalProduct(input:{
   storeId:string;
   sessionToken:string;
-  canonical:MfkAdminConfigEnvelope;
+  canonical:MfkAdminBrowserActiveReadback;
   currentDraft:V3FormalAdminDraft|null;
   product:{name:string;categoryId:string;basePrice:string;description:string;active:boolean};
 }):Promise<V3FormalProductCreateResult>{
@@ -272,7 +272,7 @@ export async function createV3FormalProduct(input:{
 }
 
 interface FormalDraftContextValue{
-  readonly canonical:MfkAdminConfigEnvelope;
+  readonly canonical:MfkAdminBrowserActiveReadback;
   readonly draft:V3FormalAdminDraft|null;
   readonly workingSnapshot:Record<string,unknown>;
   readonly isLoading:boolean;
@@ -295,7 +295,7 @@ interface FormalDraftContextValue{
 const FormalDraftContext=createContext<FormalDraftContextValue|null>(null);
 
 /** A late write response must not replace a newer read or cross a draft/store identity. */
-function retainNewestDraftResponse(response:V3FormalAdminDraft,current:V3FormalAdminDraft|null|undefined,input:{storeId:string;canonical:MfkAdminConfigEnvelope;currentDraft:V3FormalAdminDraft|null}){
+function retainNewestDraftResponse(response:V3FormalAdminDraft,current:V3FormalAdminDraft|null|undefined,input:{storeId:string;canonical:MfkAdminBrowserActiveReadback;currentDraft:V3FormalAdminDraft|null}){
   const expected=input.currentDraft;
   const baseFingerprint=expected?.baseFingerprint??input.canonical.fingerprint;
   const basePublishedAt=expected?.basePublishedAt??input.canonical.publishedAt;
@@ -322,14 +322,14 @@ export function V3FormalDraftProvider({
 }:{
   storeId:string;
   sessionToken:string;
-  canonical:MfkAdminConfigEnvelope;
+  canonical:MfkAdminBrowserActiveReadback;
   children:ReactNode;
 }){
   const queryClient=useQueryClient();
   const key=v3FormalDraftQueryKey(storeId);
   const writeEpoch=useRef(Symbol('formal-draft-session'));
   useEffect(()=>{writeEpoch.current=Symbol('formal-draft-session');return()=>{writeEpoch.current=Symbol('closed-formal-draft-session');};},[storeId,sessionToken]);
-  type WriteContext={storeId:string;sessionToken:string;epoch:symbol;currentDraft:V3FormalAdminDraft|null;canonical:MfkAdminConfigEnvelope};
+  type WriteContext={storeId:string;sessionToken:string;epoch:symbol;currentDraft:V3FormalAdminDraft|null;canonical:MfkAdminBrowserActiveReadback};
   const captureWrite=():WriteContext=>({storeId,sessionToken,epoch:writeEpoch.current,currentDraft:queryClient.getQueryData<V3FormalAdminDraft|null>(key)??null,canonical});
   const acceptWrite=async(response:V3FormalAdminDraft,input:WriteContext)=>{
     if(input.epoch!==writeEpoch.current)throw new Error('V3_ADMIN_DRAFT_RESPONSE_SESSION_CHANGED');

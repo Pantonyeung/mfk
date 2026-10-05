@@ -4,6 +4,7 @@ import {act,create} from 'react-test-renderer';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {createInitialFormalPosTenders} from './formal-pos-tenders.ts';
 import {readFormalOptionCenter,replaceFormalOptionSet,writeFormalOptionCenter} from './formal-option-center.ts';
 import {publishV3FormalDraft,putV3FormalDraft,V3FormalDraftProvider,v3FormalDraftQueryKey,type V3FormalAdminDraft} from './formal-draft.tsx';
@@ -18,7 +19,7 @@ function source():any{
   return createInitialFormalPosTenders({catalog:{products:[{id:'p1',name:'P1',basePrice:'10.00',active:true,modifierGroupIds:['g1']}],modifierGroups:[structuredClone(set)]},optionCenter:{sets:[set],productLinks:[{productId:'p1',setId:'g1',defaultOptionIds:['o1'],extension:{keep:[]}}],extension:{keep:''}},extension:{keep:null}});
 }
 function context(snapshot:any){
-  const canonical=createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a27',snapshot});
+  const canonical=browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a27',snapshot}));
   const draft:V3FormalAdminDraft={schema:'MFK_ADMIN_DRAFT_V1',storeId:'MF01',draftId:'d1',baseFingerprint:canonical.fingerprint,basePublishedAt:canonical.publishedAt,draftRevision:7,snapshot,updatedAt:canonical.publishedAt,updatedByStaffId:'owner'};
   return {storeId:'MF01',sessionToken:'synthetic',canonical,draft};
 }

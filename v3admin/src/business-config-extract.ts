@@ -1,4 +1,4 @@
-import type {MfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import type {MfkAdminBrowserActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {PRINT_TEMPLATE_CATALOG_SCHEMA,PRINT_TEMPLATE_PROFILE_SCHEMA} from '../../contracts/print-template-catalog-v1.ts';
 import {readV3CanonicalAdminActive,v3AdminCanonicalActiveRequestUrl} from './canonical.ts';
 
@@ -85,7 +85,7 @@ export async function prepareV3BusinessConfigurationExtract(input:{storeId:strin
   const browserBase=typeof document!=='undefined'?document.baseURI:typeof location!=='undefined'?(location.href||location.origin):undefined;
   const requestUrl=browserBase?new URL(configuredRequestUrl,browserBase).href:configuredRequestUrl;
   if(excludedText(requestUrl))throw new Error('BUSINESS_EXTRACT_SOURCE_URL_INVALID');
-  let canonical:MfkAdminConfigEnvelope;
+  let canonical:MfkAdminBrowserActiveReadback;
   try{canonical=await readV3CanonicalAdminActive(input);}
   catch{throw new Error('BUSINESS_EXTRACT_CANONICAL_READ_FAILED');}
   const sections:Record<string,Json>={};
@@ -111,7 +111,7 @@ export async function prepareV3BusinessConfigurationExtract(input:{storeId:strin
     schema:'MFP_ADMIN_SELECTED_BUSINESS_CONFIG_EXTRACT_V1' as const,
     artifactKind:'selected business configuration extract' as const,
     capturedAt:new Date().toISOString(),
-    source:{kind:'AUTHENTICATED_CANONICAL_ACTIVE_READ' as const,endpointPath:'/api/admin-browser/active',requestUrl,schema:canonical.schema,storeId:canonical.storeId,revision:canonical.revision,publishedAt:canonical.publishedAt,adminFingerprint:canonical.adminFingerprint,canonicalFingerprint:canonical.fingerprint,identityVerification:'Existing envelope FNV-1a32 integrity check; authenticated active read; not a cryptographic signature'},
+    source:{kind:'AUTHENTICATED_CANONICAL_ACTIVE_READ' as const,endpointPath:'/api/admin-browser/active',requestUrl,schema:canonical.schema,storeId:canonical.storeId,revision:canonical.revision,publishedAt:canonical.publishedAt,adminFingerprint:canonical.adminFingerprint,canonicalFingerprint:canonical.fingerprint,identityVerification:'Authenticated browser-safe readback; canonical source identity aliases validated; not a cryptographic signature'},
     selectedSections:Object.keys(sections),
     absentOptionalSections,
     exclusions:{topLevelFields:Object.keys(canonical.snapshot).filter(key=>!(SELECTED_SECTIONS as readonly string[]).includes(key)).sort(),policy:'Only selected business sections. Staff/authentication, credentials, customer records and transaction history are excluded. Sensitive-looking nested fields block preparation; opaque values are not semantically classified.',completeness:'SELECTED_SECTIONS_ONLY_NOT_FULL_SYSTEM_BACKUP' as const},

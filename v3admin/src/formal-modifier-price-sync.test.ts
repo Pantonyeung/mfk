@@ -6,6 +6,7 @@ import {act,create} from 'react-test-renderer';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {readV3CanonicalAdminActive} from './canonical.ts';
 import {patchFormalModifierOptionPrice,readFormalCatalogPricing} from './formal-catalog.ts';
 import {readFormalOptionCenter,replaceFormalOptionSet,validateFormalOptionCenter,formalOptionSetEditBaseline} from './formal-option-center.ts';
@@ -24,7 +25,7 @@ function source(){
     printRules:{p1:{production:true}},unknownSnapshot:{keep:true},
   });
 }
-const active=(snapshot:Record<string,unknown>)=>createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-27',snapshot});
+const active=(snapshot:Record<string,unknown>)=>browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-27',snapshot}));
 const optionPrice=(snapshot:any)=>snapshot.optionCenter.sets[0].options[0].priceAdjustment;
 const catalogPrice=(snapshot:any)=>snapshot.catalog.modifierGroups[0].options[0].priceAdjustment;
 afterEach(()=>vi.unstubAllGlobals());
@@ -185,7 +186,8 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
     }finally{await act(async()=>tree!.unmount());client.clear();}
   });
   it('keeps both prices through the existing revision-guarded draft save, later option edit, publish and canonical readback',async()=>{
-    const canonical=active(source());let serverDraft:V3FormalAdminDraft|null=null,published=canonical;
+    const sourceEnvelope=createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-27',snapshot:source()});
+    const before=structuredClone(sourceEnvelope),canonical=browserSafeAdminActiveReadback(sourceEnvelope);let serverDraft:V3FormalAdminDraft|null=null,published=sourceEnvelope;
     const requests:{url:string;method:string;body:Record<string,any>|null}[]=[];
     vi.stubGlobal('fetch',vi.fn(async(url:RequestInfo|URL,init:RequestInit)=>{
       const request={url:String(url),method:init.method??'GET',body:init.body?JSON.parse(String(init.body)):null};requests.push(request);
@@ -198,7 +200,7 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
         if(request.body!.expectedDraftRevision!==serverDraft!.draftRevision)return new Response(JSON.stringify({code:'ADMIN_DRAFT_REVISION_CONFLICT'}),{status:409});
         published=createMfkAdminConfigEnvelope({storeId:'MF01',revision:28,publishedAt:'2026-10-03T01:00:00.000Z',adminFingerprint:'admin-28',snapshot:serverDraft!.snapshot});return new Response(JSON.stringify({state:'PUBLISHED'}));
       }
-      return new Response(JSON.stringify(published));
+      return new Response(JSON.stringify(browserSafeAdminActiveReadback(published)));
     }));
     const first=await putV3FormalDraft({storeId:'MF01',sessionToken:'synthetic',canonical,currentDraft:null,snapshot:patchFormalModifierOptionPrice(canonical.snapshot as Record<string,unknown>,'g1','o1','6.50')});
     const center=readFormalOptionCenter(first.snapshot);
@@ -208,6 +210,9 @@ describe('formal modifier pricing keeps the canonical option copy coherent',()=>
     const readback=await readV3CanonicalAdminActive({storeId:'MF01',sessionToken:'synthetic'});
     expect(optionPrice(readback.snapshot)).toBe('6.50');expect(catalogPrice(readback.snapshot)).toBe('6.50');expect(readback.revision).toBe(28);
     expect(readback.snapshot).toEqual(second.snapshot);expect(requests[1].body!.expectedDraftRevision).toBe(1);expect(requests[3].body!.expectedDraftRevision).toBe(2);
+    expect(requests[0].body!.baseFingerprint).toBe(sourceEnvelope.fingerprint);expect(first.baseFingerprint).toBe(sourceEnvelope.fingerprint);expect(second.baseFingerprint).toBe(sourceEnvelope.fingerprint);
+    expect(readback.schema).toBe('MFK_ADMIN_BROWSER_ACTIVE_READBACK_V1');expect(readback.fingerprint).toBe(published.fingerprint);expect(readback.sourceFingerprint).toBe(published.fingerprint);
+    expect(readback.revision).toBe(published.revision);expect(readback.sourceRevision).toBe(published.revision);expect(sourceEnvelope).toEqual(before);
     expect(requests.map(x=>x.method)).toEqual(['PUT','PUT','PUT','POST','GET']);
   });
 });

@@ -4,12 +4,13 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {BusinessConfigurationExtractControl} from './formal-publish-history-pages.tsx';
 import {V3FormalDraftProvider,useV3FormalDraft,v3FormalDraftQueryKey} from './formal-draft.tsx';
 import {AdminShell} from './admin-shell.tsx';
 import {prepareV3BusinessConfigurationExtract} from './business-config-extract.ts';
 const config=(name:string)=>({catalog:{products:[{id:'p1',name}],combos:[]},optionCenter:{},logicalPrinters:[],printTemplates:{},printRules:{}});
-const canonical=(name:string)=>createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-distinct',snapshot:config(name)});
+const canonical=(name:string)=>browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'admin-distinct',snapshot:config(name)}));
 async function fixture(){vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(canonical('published live')))));return prepareV3BusinessConfigurationExtract({storeId:'MF01',sessionToken:'fixture-session'});}
 function setup(){vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const make=vi.spyOn(URL,'createObjectURL').mockReturnValue('blob:local-test'),revoke=vi.spyOn(URL,'revokeObjectURL').mockImplementation(()=>{});return {make,revoke};}
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
@@ -30,7 +31,7 @@ describe('explicit business extract preparation and download',()=>{
   });
   it('displays an explicit source-omission notice without implying default settings were exported',async()=>{
     const source=canonical('legacy canonical only');
-    const active=createMfkAdminConfigEnvelope({...source,snapshot:{catalog:source.snapshot.catalog}});
+    const active=browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({...source,snapshot:{catalog:source.snapshot.catalog}}));
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(active))));
     const artifact=await prepareV3BusinessConfigurationExtract({storeId:'MF01',sessionToken:'synthetic'});
     setup();const prepare=vi.fn(async()=>artifact);let tree:ReturnType<typeof create>;

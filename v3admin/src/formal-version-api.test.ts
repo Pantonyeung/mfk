@@ -1,17 +1,18 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createMfkAdminConfigEnvelope} from '../../contracts/admin-config-sync-v1.ts';
+import {browserSafeAdminActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
 import {readV3FormalVersions,rollbackV3FormalVersion} from './formal-draft.tsx';
 
 afterEach(()=>vi.unstubAllGlobals());
 
 function canonical(){
-  return createMfkAdminConfigEnvelope({
+  return browserSafeAdminActiveReadback(createMfkAdminConfigEnvelope({
     storeId:'MF01',
     revision:9,
     publishedAt:'2026-10-01T08:00:00.000Z',
     adminFingerprint:'admin-current',
     snapshot:{catalog:{categories:[],products:[],modifierGroups:[],combos:[],comboPools:[]}},
-  });
+  }));
 }
 
 describe('Admin V3 formal version API',()=>{
