@@ -129,6 +129,21 @@ function moneyLabel(minor){
   return 'HK'+String.fromCharCode(36)+(Number.isInteger(value)?String(value):value.toFixed(2));
 }
 
+const ADMIN_BROWSER_PRIVATE_KEY=/(?:pinVerifier|hashHex|saltHex|credential(?:Hash)?|providerSecret(?:s)?|adminSecret(?:s)?|password|privateKey|apiKey|accessToken|refreshToken)/i;
+export function browserSafeAdminActiveReadback(active){
+  const project=value=>{
+    if(Array.isArray(value))return value.map(project);
+    if(!value||typeof value!=='object')return value;
+    const output={};
+    for(const [key,item] of Object.entries(value)){
+      if(ADMIN_BROWSER_PRIVATE_KEY.test(key))continue;
+      output[key]=project(item);
+    }
+    return output;
+  };
+  return project(active);
+}
+
 
 export function nextAdminProductCode(snapshot,lastAllocated=0){
   const catalog=row(row(snapshot).catalog);
@@ -1070,18 +1085,34 @@ export class AdminSyncStore{
     return enrolled===await sha256(key);
   }
 
+  async authorizedDeviceRecord(deviceId,expected={},storage=this.state.storage){
+    const id=String(deviceId||'').trim();if(!id)return null;
+    const record=await storage.get('mfp:device:'+id);
+    if(!record||record.status!=='AUTHORIZED'||Number(record.expiresAt)<=Date.now())return null;
+    for(const [key,value] of Object.entries(expected)){
+      if(value!==undefined&&value!==null&&String(value)!==''&&record[key]!==value)return null;
+    }
+    return record;
+  }
   async authorizeProjectionWrite(request,events){
     if(request.headers.get('origin')!==SMT_ORIGIN)return false;
-    const acks=await this.state.storage.get('acks')||{};
-    return events.every(event=>Boolean(acks[event.deviceId]));
+    for(const event of events){
+      const record=await this.authorizedDeviceRecord(event.deviceId,{storeId:event.storeId});
+      if(!record)return false;
+    }
+    return true;
   }
   async authorizeSmtDevice(request){
     if(request.headers.get('origin')!==SMT_ORIGIN)return false;
     const url=new URL(request.url);
     const deviceId=(url.searchParams.get('deviceId')||'').trim();
     if(!deviceId)return false;
-    const acks=await this.state.storage.get('acks')||{};
-    return Boolean(acks[deviceId]);
+    const expected={storeId:storeIdFrom(url)};
+    const installationId=(url.searchParams.get('installationId')||'').trim();
+    const deviceClass=(url.searchParams.get('deviceClass')||'').trim();
+    if(installationId)expected.installationId=installationId;
+    if(deviceClass)expected.deviceClass=deviceClass;
+    return Boolean(await this.authorizedDeviceRecord(deviceId,expected));
   }
 
 
@@ -1731,7 +1762,7 @@ export class AdminSyncStore{
     }
     if(url.pathname==='/admin-browser/active'&&request.method==='GET'){
       const session=await this.readAdminBrowserSession(request);if(!session)return json({code:'ADMIN_BROWSER_SESSION_UNAUTHORIZED'},401);
-      const active=await this.state.storage.get('active');return active?json(active):json({code:'ADMIN_CONFIG_NOT_PUBLISHED'},404);
+      const active=await this.state.storage.get('active');return active?json(browserSafeAdminActiveReadback(active)):json({code:'ADMIN_CONFIG_NOT_PUBLISHED'},404);
     }
     if(url.pathname==='/admin-browser/versions'&&request.method==='GET'){
       const session=await this.readAdminBrowserSession(request);if(!session)return json({code:'ADMIN_BROWSER_SESSION_UNAUTHORIZED'},401);
