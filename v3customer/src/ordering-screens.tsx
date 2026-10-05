@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import {CUSTOMER_V3_ASSETS as A} from './assets';
 import {CUSTOMER_ACCEPTANCE} from './acceptance-capabilities';
 import {
@@ -17,7 +17,8 @@ import {
 import type {JarItem,PaymentMethodId,PreviewProduct} from './preview-data';
 import type {CustomerMenuSnapshot,CustomerProduct,CustomerSelectionState,CustomerComboSelectionState} from './customer-model';
 import {publishedCartLine,publishedMoney,quotePublishedCart,publishedCartRepairs} from './customer-model';
-import {toggleCustomerSelection,toggleCustomerComboSelection,configuredCustomerSelections} from '../../v2customer/src/selection';
+import {toggleCustomerSelection,toggleCustomerComboSelection,configuredCustomerSelections,validateCustomerSelections,type CustomerComboDraftSelection} from '../../v2customer/src/selection';
+import {customerChildOptionState,customerChildOptionIsSingle,toggleCustomerChildOption,clearCustomerChildOptionGroup} from './customer-child-options';
 import type {CustomerConsumerController,CustomerConsumerState} from './customer-controller';
 import type {CustomerCartLine} from '../../v2customer/src/product-types';
 
@@ -46,6 +47,30 @@ export function PublishedMenuScreen({menu,onOpenProduct,onBack}:{menu:CustomerMe
   </section>;
 }
 
+function PublishedChildOptions({product,selection,label,onToggle,onClear}:{product:CustomerProduct;selection:CustomerComboDraftSelection;label:string;onToggle:(groupId:string,optionId:string)=>void;onClear:(groupId:string)=>void}){
+  const options=customerChildOptionState(product,selection);
+  const validation=validateCustomerSelections(product,options);
+  if(!product.optionGroups.length)return null;
+  return <div className="taste-options" role="region" aria-label={`加配選項：${label}`} data-customer-child-options>
+    <h3>加配：{label}</h3>
+    {product.optionGroups.map(group=>{
+      const selected=options[group.optionGroupId]??[];
+      const single=customerChildOptionIsSingle(group);
+      const max=single?Math.min(1,group.maxSelections):group.maxSelections;
+      return <div key={group.optionGroupId}>
+        <h3>{group.name}（{Math.max(group.required?1:0,group.minSelections)}–{max} 項）</h3>
+        <div className="option-stack" role={single?'radiogroup':'group'} aria-label={group.name}>{group.options.map(option=>{
+          const checked=selected.includes(option.optionId);
+          const full=!checked&&(max===0||(!single&&selected.length>=max));
+          return <button type="button" key={option.optionId} role={single?'radio':'checkbox'} aria-checked={checked} disabled={!option.available||full} className={checked?'selected add-on-row':'add-on-row'} onClick={()=>onToggle(group.optionGroupId,option.optionId)}><i aria-hidden="true"/><strong>{option.name}</strong><b>{publishedMoney(option.publishedAdjustmentMinor)}</b></button>;
+        })}</div>
+        <button type="button" className="wide-secondary" aria-label={`清除${group.name}選擇`} disabled={!selected.length} onClick={()=>onClear(group.optionGroupId)}>清除選擇</button>
+      </div>;
+    })}
+    {!validation.ok&&<p role="status">{validation.issues.join('；')}</p>}
+  </div>;
+}
+
 export function PublishedProductScreen({product,menu,onBack,onAdd}:{product:CustomerProduct;menu:CustomerMenuSnapshot;onBack:()=>void;onAdd:(line:CustomerCartLine,origin:{left:number;top:number;width:number;height:number})=>void}){
   const [options,setOptions]=useState<CustomerSelectionState>(()=>configuredCustomerSelections(product));
   const [comboSelections,setComboSelections]=useState<CustomerComboSelectionState>([]);
@@ -71,11 +96,15 @@ export function PublishedProductScreen({product,menu,onBack,onAdd}:{product:Cust
     {product.variations?.length?<div className="option-section"><div className="option-heading"><span>1</span><h2>選擇規格</h2></div><div className="option-stack" role="radiogroup" aria-label="規格">{product.variations.map(row=><button key={row.variationId} type="button" role="radio" aria-checked={variationId===row.variationId} disabled={!row.available} className={variationId===row.variationId?'selected':''} onClick={()=>setVariationId(row.variationId)}>{row.name}</button>)}</div></div>:null}
     {combo&&<div className="option-section"><div className="option-heading"><span>1</span><h2>選擇組合</h2></div><div className="option-stack" role="radiogroup" aria-label="組合"><button type="button" role="radio" aria-checked={!withCombo} className={!withCombo?'selected':''} onClick={()=>setWithCombo(false)}>單點</button><button type="button" role="radio" aria-checked={withCombo} className={withCombo?'selected':''} onClick={()=>setWithCombo(true)}>{combo.name}<b>{publishedMoney(combo.publishedBasePriceMinor)}</b></button></div>
       {withCombo&&combo.addonPoolIds.map(poolId=>{const pool=menu.comboPools?.find(row=>row.poolId===poolId);return pool?<div key={poolId}>{pool.groups.map(group=><div key={group.groupId}><h3>{group.name}</h3><div className="option-stack" role="group" aria-label={group.name}>{group.subPools.flatMap(subPool=>subPool.choices.map(choice=>{
-        const checked=comboSelections.some(row=>row.poolId===poolId&&row.groupId===group.groupId&&row.subPoolId===subPool.subPoolId&&row.choiceId===choice.choiceId);
-        return <button key={`${subPool.subPoolId}:${choice.choiceId}`} type="button" role="checkbox" aria-checked={checked} disabled={!choice.available} className={checked?'selected':''} onClick={()=>setComboSelections(current=>toggleCustomerComboSelection(current,pool,group,subPool.subPoolId,choice.choiceId))}><i/><strong>{choice.label}</strong><b>{publishedMoney(subPool.publishedAdjustmentMinor+choice.publishedAdjustmentMinor)}</b></button>;
+        const selection=comboSelections.find(row=>row.poolId===poolId&&row.groupId===group.groupId&&row.subPoolId===subPool.subPoolId&&row.choiceId===choice.choiceId);
+        const checked=Boolean(selection);
+        const child=choice.choiceType==='PRODUCT'?menu.products.find(row=>row.productId===choice.productId):undefined;
+        return <Fragment key={`${subPool.subPoolId}:${choice.choiceId}`}><button type="button" role="checkbox" aria-checked={checked} disabled={!choice.available} className={checked?'selected':''} onClick={()=>setComboSelections(current=>toggleCustomerComboSelection(current,pool,group,subPool.subPoolId,choice.choiceId))}><i/><strong>{choice.label}</strong><b>{publishedMoney(subPool.publishedAdjustmentMinor+choice.publishedAdjustmentMinor)}</b></button>
+          {selection&&choice.choiceType==='PRODUCT'&&(child?.available?<PublishedChildOptions product={child} selection={selection} label={`${pool.name} / ${group.name} / ${choice.label}`} onToggle={(groupId,optionId)=>setComboSelections(current=>toggleCustomerChildOption(current,child,selection,groupId,optionId))} onClear={groupId=>setComboSelections(current=>clearCustomerChildOptionGroup(current,child,selection,groupId))}/>:<p role="status">加配餐點資料待同步或暫停供應，請重新選擇。</p>)}
+        </Fragment>;
       }))}</div></div>)}</div>:<p key={poolId}>組合資料待同步</p>;})}
     </div>}
-    {product.optionGroups.length>0&&<div className="option-section taste-options"><div className="option-heading"><span>2</span><h2>口味與加配</h2></div>{product.optionGroups.map(group=><div key={group.optionGroupId}><h3>{group.name}（{Math.max(group.required?1:0,group.minSelections)}–{group.maxSelections} 項）</h3><div className="option-stack" role="group" aria-label={group.name}>{group.options.map(option=>{
+    {product.optionGroups.length>0&&<div className="option-section taste-options" role="region" aria-label={`${withCombo?'主餐':'餐點'}：${product.name}`}><div className="option-heading"><span>2</span><h2>{withCombo?'主餐口味與加配':'口味與加配'}</h2></div>{product.optionGroups.map(group=><div key={group.optionGroupId}><h3>{group.name}（{Math.max(group.required?1:0,group.minSelections)}–{group.maxSelections} 項）</h3><div className="option-stack" role="group" aria-label={group.name}>{group.options.map(option=>{
       const checked=options[group.optionGroupId]?.includes(option.optionId)??false;
       return <button type="button" key={option.optionId} role={group.maxSelections===1?'radio':'checkbox'} aria-checked={checked} disabled={!option.available} className={checked?'selected add-on-row':'add-on-row'} onClick={()=>setOptions(current=>toggleCustomerSelection(current,group,option.optionId))}><i/><strong>{option.name}</strong><b>{publishedMoney(option.publishedAdjustmentMinor)}</b></button>;
     })}</div></div>)}</div>}
