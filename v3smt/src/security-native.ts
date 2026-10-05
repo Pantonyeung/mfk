@@ -30,8 +30,9 @@ function session(value:unknown):MfpStaffSession{
   return Object.freeze({...result,permissions:Object.freeze([...result.permissions])}) as unknown as MfpStaffSession;
 }
 export function createMfpNativeSecurityAuthority(override?:Partial<NativeSecurityEnvironment>,timeoutMs=25000):MfpSecurityAuthority{
-  const env={...environment(),...override};let device:MfpDeviceIdentity|undefined;
+  const env={...environment(),...override};let device:MfpDeviceIdentity|undefined;let localIdentity:MfpDeviceIdentity|undefined;
   const request=(type:string,identity:MfpDeviceIdentity,extra:Record<string,unknown>={}):Promise<Record<string,unknown>>=>{
+    localIdentity=identity;
     const bridge=env.bridge();
     if(!trustedNativeSecuritySurface(env.currentUrl(),bridge))return Promise.reject(new Error('MFP_SECURITY_NATIVE_REQUIRED'));
     if(!bridge)return Promise.reject(new Error('MFP_NATIVE_BRIDGE_UNAVAILABLE'));
@@ -57,7 +58,7 @@ export function createMfpNativeSecurityAuthority(override?:Partial<NativeSecurit
     if(!['AUTHORIZED','REVOKED','UNKNOWN'].includes(String(value.status)))throw new Error('MFP_DEVICE_AUTHORIZATION_INVALID');
     device=Object.freeze({...expected,status:value.status as MfpDeviceIdentity['status'],lastSeenAt:new Date().toISOString()});return device;
   };
-  const current=(input:{storeId:string;deviceId:string})=>{if(!device||device.storeId!==input.storeId||device.deviceId!==input.deviceId)throw new Error('MFP_SECURITY_DEVICE_REQUIRED');return device;};
+  const current=(input:{storeId:string;deviceId:string})=>{const identity=localIdentity??device;if(!identity||identity.storeId!==input.storeId||identity.deviceId!==input.deviceId)throw new Error('MFP_SECURITY_DEVICE_REQUIRED');return identity;};
   return Object.freeze({
     async readDeviceAuthorization(expected){return deviceResult(await request('mfp.security.device.read.v1',expected),expected);},
     async pairDevice(expected,pairingCode){return deviceResult(await request('mfp.security.device.pair.v1',expected,{pairingCode}),expected);},
