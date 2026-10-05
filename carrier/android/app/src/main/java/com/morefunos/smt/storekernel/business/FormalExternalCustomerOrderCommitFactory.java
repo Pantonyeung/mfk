@@ -87,7 +87,7 @@ final class FormalExternalCustomerOrderCommitFactory {
                 .put("schema", FormalCheckoutCommitFactory.ORDER_SCHEMA)
                 .put("orderId", orderId)
                 .put("storeId", command.storeId)
-                .put("source", "CUSTOMER")
+                .put("source", "MORE_FUN_APP")
                 .put("sourcePlatform", "MORE_FUN_APP")
                 .put("displayNumber", businessDay.displayNumber())
                 .put("revision", NEW_AGGREGATE_REVISION)
