@@ -237,10 +237,15 @@ describe('formal native protocol isolation',()=>{
 
 describe('MFK POS canonical order native read wiring',()=>{
   const canonicalOrder={
-    orderId:'ORDER-1',displayNumber:'001',source:'WALK_IN',createdAt:'2026-10-04T10:00:00.000Z',
+    orderId:'ORDER-1',submissionId:'SUB-ORDER-1',idempotencyKey:'IDEMP-ORDER-1',displayNumber:'001',source:'WALK_IN',createdAt:'2026-10-04T10:00:00.000Z',
     revision:3,lifecycleState:'ACTIVE',fulfillmentState:'IN_PROGRESS',effectiveTenderId:'CASH',
+    tenderAudit:['CASH'],
     recognizedAmountMinor:5000,outstandingAmountMinor:0,refundableAmountMinor:5000,serviceMode:'TAKEAWAY',
-    items:[{lineId:'LINE-1',productId:'P1',name:'飯團',quantity:1,unitMinor:5000,options:['少飯'],combo:'A餐'}],
+    items:[{
+      lineId:'LINE-1',productId:'P1',name:'飯團',quantity:1,unitMinor:5000,options:['少飯'],combo:'A餐',
+      optionSelections:[{optionSetId:'RICE',optionIds:['LESS_RICE']}],
+      comboSelections:[{poolId:'MAIN',groupId:'G1',subPoolId:'RICE',choiceId:'RB1',choiceType:'PRODUCT',productId:'P1'}],
+    }],
     adjustments:[],
   } as const;
 
@@ -263,7 +268,9 @@ describe('MFK POS canonical order native read wiring',()=>{
 
     await expect(authority.readOrders()).resolves.toMatchObject({
       storeId:'MF01',orders:[{orderId:'ORDER-1',revision:3,recognizedAmountMinor:5000,
-        items:[{options:['少飯'],combo:'A餐'}]}],
+        submissionId:'SUB-ORDER-1',idempotencyKey:'IDEMP-ORDER-1',tenderAudit:['CASH'],
+        items:[{options:['少飯'],combo:'A餐',optionSelections:[{optionSetId:'RICE',optionIds:['LESS_RICE']}],
+          comboSelections:[{choiceId:'RB1',productId:'P1'}]}]}],
     });
     expect(posted[0]).toEqual({
       protocolVersion:1,type:'mfp.store-kernel.orders.list.v1',requestId:'mfp-order-read-request-1',
@@ -287,7 +294,9 @@ describe('MFK POS canonical order native read wiring',()=>{
     };
     const identity=()=>({storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01'});
     const authority=createMfpCanonicalOrderNativeAuthority({identity},environment(bridge));
-    await expect(authority.readOrder('ORDER-1')).resolves.toMatchObject({orderId:'ORDER-1',effectiveTenderId:'CASH'});
+    await expect(authority.readOrder('ORDER-1')).resolves.toMatchObject({
+      orderId:'ORDER-1',submissionId:'SUB-ORDER-1',effectiveTenderId:'CASH',tenderAudit:['CASH'],
+    });
     found=false;
     await expect(authority.readOrder('ORDER-MISSING')).resolves.toBeNull();
 

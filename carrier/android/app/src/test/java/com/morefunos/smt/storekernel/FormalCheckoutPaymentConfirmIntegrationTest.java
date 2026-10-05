@@ -166,6 +166,8 @@ public final class FormalCheckoutPaymentConfirmIntegrationTest {
             .get(5, TimeUnit.SECONDS);
 
         assertEquals(mapping.order().orderId(), order.orderId());
+        assertEquals(command.submissionId, order.submissionId());
+        assertEquals(command.idempotencyKey, order.idempotencyKey());
         assertEquals("0001", order.displayNumber());
         assertEquals("WALK_IN", order.source());
         assertEquals(1L, order.revision());
@@ -176,6 +178,10 @@ public final class FormalCheckoutPaymentConfirmIntegrationTest {
         assertEquals("TAKEAWAY", order.serviceMode());
         assertEquals(1, order.items().size());
         assertEquals("DRINK-01", order.items().get(0).productId());
+        assertEquals("LESS_ICE", order.items().get(0).options().get(0));
+        assertEquals("ICE", order.items().get(0).optionSelections().get(0).optionSetId());
+        assertEquals("No straw", order.items().get(0).note());
+        assertEquals("CASH", order.tenderAudit().get(0));
         assertThrows(UnsupportedOperationException.class, order.items()::clear);
         assertNull(producer.readOrder("ORDER-MISSING").get(5, TimeUnit.SECONDS));
     }
@@ -319,6 +325,13 @@ public final class FormalCheckoutPaymentConfirmIntegrationTest {
             .readCommandReceiptByCommandId("READ-REOPEN-CHECKOUT", "MF01", command.submissionId)
             .get(5, TimeUnit.SECONDS);
         final StoreKernelTransactionCoordinator.CommitResult replay = coordinator.commit(request).get(5, TimeUnit.SECONDS);
+        final FormalCanonicalOrderReadProducer producer = new FormalCanonicalOrderReadProducer(coordinator, "MF01");
+        final List<FormalCanonicalOrderReadProducer.CanonicalOrder> reopenedList = producer
+            .readOrders(100)
+            .get(5, TimeUnit.SECONDS);
+        final FormalCanonicalOrderReadProducer.CanonicalOrder reopenedDetail = producer
+            .readOrder(mapping.order().orderId())
+            .get(5, TimeUnit.SECONDS);
 
         assertTrue(readback.found);
         assertTrue(replay.replayed);
@@ -330,6 +343,21 @@ public final class FormalCheckoutPaymentConfirmIntegrationTest {
         assertEquals("0001", new JSONObject(database.storeKernelDao().readAggregate(
             "MF01", "ORDER", mapping.order().orderId()
         ).stateJson).getString("displayNumber"));
+        assertEquals(1, reopenedList.size());
+        assertEquals(mapping.order().orderId(), reopenedList.get(0).orderId());
+        assertEquals(reopenedList.get(0).orderId(), reopenedDetail.orderId());
+        assertEquals(reopenedList.get(0).displayNumber(), reopenedDetail.displayNumber());
+        assertEquals(command.submissionId, reopenedDetail.submissionId());
+        assertEquals(command.idempotencyKey, reopenedDetail.idempotencyKey());
+        assertEquals("LESS_ICE", reopenedDetail.items().get(0).options().get(0));
+        assertEquals("ICE", reopenedDetail.items().get(0).optionSelections().get(0).optionSetId());
+        assertEquals("No straw", reopenedDetail.items().get(0).note());
+        assertEquals(1, reopenedDetail.items().get(0).quantity());
+        assertEquals(5_000L, reopenedDetail.items().get(0).unitMinor());
+        assertEquals("CASH", reopenedDetail.effectiveTenderId());
+        assertEquals("CASH", reopenedDetail.tenderAudit().get(0));
+        assertEquals(5_000L, reopenedDetail.recognizedAmountMinor());
+        assertEquals(0L, reopenedDetail.outstandingAmountMinor());
     }
 
     @Test
@@ -773,9 +801,12 @@ public final class FormalCheckoutPaymentConfirmIntegrationTest {
                 .put("productId", "DRINK-01")
                 .put("displayName", "Drink")
                 .put("comboId", JSONObject.NULL)
+                .put("note", "No straw")
                 .put("quantity", 1)
                 .put("serviceMode", "takeaway")
-                .put("optionSelections", new JSONArray())
+                .put("optionSelections", new JSONArray().put(new JSONObject()
+                    .put("optionSetId", "ICE")
+                    .put("optionIds", new JSONArray().put("LESS_ICE"))))
                 .put("comboSelections", new JSONArray())
                 .put("materialPriceFacts", new JSONArray().put(new JSONObject()
                     .put("factId", "PRICE-DRINK-01")

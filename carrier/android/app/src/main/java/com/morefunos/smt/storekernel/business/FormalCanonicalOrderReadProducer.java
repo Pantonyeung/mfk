@@ -12,8 +12,10 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +36,22 @@ public final class FormalCanonicalOrderReadProducer {
         }
     }
 
+    public record OptionSelection(String optionSetId, List<String> optionIds) {
+        public OptionSelection {
+            optionSetId = requiredText(optionSetId);
+            optionIds = immutable(optionIds);
+        }
+    }
+
+    public record ComboSelection(
+        String poolId,
+        String groupId,
+        String subPoolId,
+        String choiceId,
+        String choiceType,
+        String productId
+    ) { }
+
     public record Item(
         String lineId,
         String productId,
@@ -43,10 +61,14 @@ public final class FormalCanonicalOrderReadProducer {
         long unitMinor,
         List<String> options,
         String combo,
-        String note
+        String note,
+        List<OptionSelection> optionSelections,
+        List<ComboSelection> comboSelections
     ) {
         public Item {
             options = options == null ? null : immutable(options);
+            optionSelections = optionSelections == null ? null : immutable(optionSelections);
+            comboSelections = comboSelections == null ? null : immutable(comboSelections);
         }
     }
 
@@ -67,6 +89,8 @@ public final class FormalCanonicalOrderReadProducer {
     /** Exact immutable shape consumed by the retained MfpCanonicalOrder contract. */
     public record CanonicalOrder(
         String orderId,
+        String submissionId,
+        String idempotencyKey,
         String displayNumber,
         String source,
         String externalOrderNumber,
@@ -171,6 +195,8 @@ public final class FormalCanonicalOrderReadProducer {
             .put("outstandingAmountMinor", order.outstandingAmountMinor())
             .put("serviceMode", order.serviceMode());
 
+        putOptional(value, "submissionId", order.submissionId());
+        putOptional(value, "idempotencyKey", order.idempotencyKey());
         putOptional(value, "externalOrderNumber", order.externalOrderNumber());
         putOptional(value, "customerDisplayName", order.customerDisplayName());
         putOptional(value, "pickupCode", order.pickupCode());
@@ -203,6 +229,29 @@ public final class FormalCanonicalOrderReadProducer {
                 final JSONArray options = new JSONArray();
                 for (String option : item.options()) options.put(option);
                 row.put("options", options);
+            }
+            if (item.optionSelections() != null) {
+                final JSONArray selections = new JSONArray();
+                for (OptionSelection selection : item.optionSelections()) {
+                    selections.put(new JSONObject()
+                        .put("optionSetId", selection.optionSetId())
+                        .put("optionIds", new JSONArray(selection.optionIds())));
+                }
+                row.put("optionSelections", selections);
+            }
+            if (item.comboSelections() != null) {
+                final JSONArray selections = new JSONArray();
+                for (ComboSelection selection : item.comboSelections()) {
+                    final JSONObject encoded = new JSONObject()
+                        .put("poolId", selection.poolId())
+                        .put("groupId", selection.groupId())
+                        .put("subPoolId", selection.subPoolId())
+                        .put("choiceId", selection.choiceId())
+                        .put("choiceType", selection.choiceType());
+                    putOptional(encoded, "productId", selection.productId());
+                    selections.put(encoded);
+                }
+                row.put("comboSelections", selections);
             }
             items.put(row);
         }
@@ -281,7 +330,10 @@ public final class FormalCanonicalOrderReadProducer {
             }
 
             final JSONObject sourceIdentity = optionalObject(state, "sourceIdentity");
-            final List<Item> items = items(requiredArray(state, "items"));
+            final Map<String, PersistedIntentLine> persistedIntent = persistedIntentLines(
+                optionalObject(state, "normalizedIntent")
+            );
+            final List<Item> items = items(requiredArray(state, "items"), persistedIntent);
             if (items.isEmpty()) throw invalid("MFP_ORDER_READBACK_INVALID");
 
             final String modificationState = optionalText(state, "modificationState");
@@ -300,6 +352,8 @@ public final class FormalCanonicalOrderReadProducer {
 
             return new CanonicalOrder(
                 orderId,
+                optionalText(state, "submissionId"),
+                optionalText(state, "idempotencyKey"),
                 requiredText(state.opt("displayNumber")),
                 requiredText(state.opt("source")),
                 aliasedText(state, "externalOrderNumber", sourceIdentity, "externalOrderNo"),
@@ -330,7 +384,112 @@ public final class FormalCanonicalOrderReadProducer {
         }
     }
 
-    private static List<Item> items(JSONArray input) throws JSONException {
+    private record PersistedIntentLine(
+        String kind,
+        String productId,
+        String comboId,
+        String note,
+        List<OptionSelection> optionSelections,
+        List<ComboSelection> comboSelections
+    ) { }
+
+    private static Map<String, PersistedIntentLine> persistedIntentLines(JSONObject intent) throws JSONException {
+        if (intent == null) return Collections.emptyMap();
+        if (!FormalCheckoutCommitFactory.NORMALIZED_INTENT_SCHEMA.equals(requiredText(intent.opt("schema")))) {
+            throw invalid("MFP_ORDER_READBACK_INVALID");
+        }
+        final JSONArray lines = requiredArray(intent, "lines");
+        final Map<String, PersistedIntentLine> output = new LinkedHashMap<>();
+        for (int index = 0; index < lines.length(); index++) {
+            final JSONObject line = lines.optJSONObject(index);
+            if (line == null) throw invalid("MFP_ORDER_READBACK_INVALID");
+            final String lineId = requiredText(line.opt("cartLineId"));
+            final String kind = requiredText(line.opt("kind"));
+            if (!Set.of("PRODUCT", "COMBO").contains(kind) || output.containsKey(lineId)) {
+                throw invalid("MFP_ORDER_READBACK_INVALID");
+            }
+            final String productId = optionalText(line, "productId");
+            final String comboId = optionalText(line, "comboId");
+            if (("PRODUCT".equals(kind) && (productId == null || comboId != null))
+                || ("COMBO".equals(kind) && (comboId == null || productId != null))) {
+                throw invalid("MFP_ORDER_READBACK_INVALID");
+            }
+            output.put(lineId, new PersistedIntentLine(
+                kind,
+                productId,
+                comboId,
+                optionalText(line, "note"),
+                optionSelections(requiredArray(line, "optionSelections")),
+                comboSelections(requiredArray(line, "comboSelections"))
+            ));
+        }
+        return Collections.unmodifiableMap(output);
+    }
+
+    private static List<OptionSelection> optionSelections(JSONArray input) throws JSONException {
+        final List<OptionSelection> output = new ArrayList<>();
+        final Set<String> setIds = new HashSet<>();
+        for (int index = 0; index < input.length(); index++) {
+            final JSONObject value = input.optJSONObject(index);
+            if (value == null) throw invalid("MFP_ORDER_READBACK_INVALID");
+            final String optionSetId = requiredText(value.opt("optionSetId"));
+            if (!setIds.add(optionSetId)) throw invalid("MFP_ORDER_READBACK_INVALID");
+            final JSONArray rawIds = requiredArray(value, "optionIds");
+            final List<String> optionIds = new ArrayList<>();
+            final Set<String> uniqueIds = new HashSet<>();
+            for (int itemIndex = 0; itemIndex < rawIds.length(); itemIndex++) {
+                final String optionId = requiredText(rawIds.opt(itemIndex));
+                if (!uniqueIds.add(optionId)) throw invalid("MFP_ORDER_READBACK_INVALID");
+                optionIds.add(optionId);
+            }
+            output.add(new OptionSelection(optionSetId, optionIds));
+        }
+        return Collections.unmodifiableList(output);
+    }
+
+    private static List<ComboSelection> comboSelections(JSONArray input) throws JSONException {
+        final List<ComboSelection> output = new ArrayList<>();
+        final Set<String> identities = new HashSet<>();
+        for (int index = 0; index < input.length(); index++) {
+            final JSONObject value = input.optJSONObject(index);
+            if (value == null) throw invalid("MFP_ORDER_READBACK_INVALID");
+            final String poolId = requiredText(value.opt("poolId"));
+            final String groupId = requiredText(value.opt("groupId"));
+            final String subPoolId = requiredText(value.opt("subPoolId"));
+            final String choiceId = requiredText(value.opt("choiceId"));
+            final String choiceType = requiredText(value.opt("choiceType"));
+            if (!Set.of("PRODUCT", "LABEL", "NONE").contains(choiceType)) {
+                throw invalid("MFP_ORDER_READBACK_INVALID");
+            }
+            final String productId = optionalText(value, "productId");
+            if (("PRODUCT".equals(choiceType) && productId == null)
+                || (!"PRODUCT".equals(choiceType) && productId != null)
+                || !identities.add(poolId + "\u0000" + groupId + "\u0000" + subPoolId + "\u0000" + choiceId)) {
+                throw invalid("MFP_ORDER_READBACK_INVALID");
+            }
+            output.add(new ComboSelection(poolId, groupId, subPoolId, choiceId, choiceType, productId));
+        }
+        return Collections.unmodifiableList(output);
+    }
+
+    private static List<String> flattenedOptions(List<OptionSelection> selections) {
+        if (selections == null) return null;
+        final List<String> output = new ArrayList<>();
+        for (OptionSelection selection : selections) output.addAll(selection.optionIds());
+        return Collections.unmodifiableList(output);
+    }
+
+    private static String retainedText(String stored, String persisted) {
+        if (stored != null && persisted != null && !stored.equals(persisted)) {
+            throw invalid("MFP_ORDER_READBACK_INVALID");
+        }
+        return stored == null ? persisted : stored;
+    }
+
+    private static List<Item> items(
+        JSONArray input,
+        Map<String, PersistedIntentLine> persistedIntent
+    ) throws JSONException {
         final List<Item> output = new ArrayList<>();
         final Set<String> lineIds = new HashSet<>();
         for (int index = 0; index < input.length(); index++) {
@@ -338,19 +497,25 @@ public final class FormalCanonicalOrderReadProducer {
             if (item == null) throw invalid("MFP_ORDER_READBACK_INVALID");
             final String lineId = requiredText(item.opt("lineId"));
             if (!lineIds.add(lineId)) throw invalid("MFP_ORDER_READBACK_INVALID");
+            final PersistedIntentLine persisted = persistedIntent.get(lineId);
             final long quantity = exactLong(item.opt("quantity"), true);
             final Long settled = optionalLong(item, "settledQuantity", false);
             if (settled != null && settled > quantity) throw invalid("MFP_ORDER_READBACK_INVALID");
+            final List<OptionSelection> retainedOptions = persisted == null ? null : persisted.optionSelections();
             output.add(new Item(
                 lineId,
-                optionalText(item, "productId"),
+                retainedText(optionalText(item, "productId"), persisted == null ? null : persisted.productId()),
                 requiredText(item.opt("name")),
                 quantity,
                 settled,
                 exactLong(item.opt("unitMinor"), false),
-                optionalStrings(item, "options"),
-                optionalText(item, "combo"),
-                optionalText(item, "note")
+                optionalStrings(item, "options") == null
+                    ? flattenedOptions(retainedOptions)
+                    : optionalStrings(item, "options"),
+                retainedText(optionalText(item, "combo"), persisted == null ? null : persisted.comboId()),
+                retainedText(optionalText(item, "note"), persisted == null ? null : persisted.note()),
+                retainedOptions,
+                persisted == null ? null : persisted.comboSelections()
             ));
         }
         return output;
