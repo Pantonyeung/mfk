@@ -1,4 +1,4 @@
-import type {MfpNormalizedOrderingIntent} from './ordering-domain.ts';
+import type {MfpNormalizedOrderingIntent,MfpOptionSelection} from './ordering-domain.ts';
 import type {MfpSecurityPort} from './security-port.ts';
 import type {MfpStoreKernelCommandEnvelope,MfpStoreKernelResult} from './store-kernel-port.ts';
 
@@ -28,6 +28,7 @@ export interface MfpCanonicalOrderItem{
     choiceId:string;
     choiceType:'PRODUCT'|'LABEL'|'NONE';
     productId?:string;
+    optionSelections?:readonly MfpOptionSelection[];
   }>[];
 }
 
@@ -194,6 +195,23 @@ function deepFreeze<T>(value:T):T{
   return value;
 }
 
+function validateOptionSelections(selections:readonly MfpOptionSelection[]){
+  if(!Array.isArray(selections))throw new Error('MFP_ORDER_READBACK_INVALID');
+  const sets=new Set<string>();
+  for(const selection of selections){
+    if(!selection||typeof selection!=='object'||!Array.isArray(selection.optionIds))throw new Error('MFP_ORDER_READBACK_INVALID');
+    const setId=requiredText(selection.optionSetId,'MFP_ORDER_READBACK_INVALID');
+    if(sets.has(setId))throw new Error('MFP_ORDER_READBACK_INVALID');
+    sets.add(setId);
+    const ids=new Set<string>();
+    for(const optionId of selection.optionIds){
+      const id=requiredText(optionId,'MFP_ORDER_READBACK_INVALID');
+      if(ids.has(id))throw new Error('MFP_ORDER_READBACK_INVALID');
+      ids.add(id);
+    }
+  }
+}
+
 export function validateMfpCanonicalOrder(value:MfpCanonicalOrder):MfpCanonicalOrder{
   const raw=value as unknown as Record<string,unknown>;
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.draftOnly===true||raw.schema==='mfp.ordering.intent.draft.v1')throw new Error('MFP_ORDER_READBACK_INVALID');
@@ -219,16 +237,7 @@ export function validateMfpCanonicalOrder(value:MfpCanonicalOrder):MfpCanonicalO
       for(const option of item.options)requiredText(option,'MFP_ORDER_READBACK_INVALID');
     }
     if(item.optionSelections!==undefined){
-      if(!Array.isArray(item.optionSelections))throw new Error('MFP_ORDER_READBACK_INVALID');
-      const optionSets=new Set<string>();
-      for(const selection of item.optionSelections){
-        if(!selection||typeof selection!=='object'||!optionSets.add(requiredText(selection.optionSetId,'MFP_ORDER_READBACK_INVALID'))
-          ||!Array.isArray(selection.optionIds))throw new Error('MFP_ORDER_READBACK_INVALID');
-        const optionIds=new Set<string>();
-        for(const optionId of selection.optionIds){
-          if(!optionIds.add(requiredText(optionId,'MFP_ORDER_READBACK_INVALID')))throw new Error('MFP_ORDER_READBACK_INVALID');
-        }
-      }
+      validateOptionSelections(item.optionSelections);
     }
     if(item.comboSelections!==undefined){
       if(!Array.isArray(item.comboSelections))throw new Error('MFP_ORDER_READBACK_INVALID');
@@ -239,10 +248,16 @@ export function validateMfpCanonicalOrder(value:MfpCanonicalOrder):MfpCanonicalO
         const groupId=requiredText(selection.groupId,'MFP_ORDER_READBACK_INVALID');
         const subPoolId=requiredText(selection.subPoolId,'MFP_ORDER_READBACK_INVALID');
         const choiceId=requiredText(selection.choiceId,'MFP_ORDER_READBACK_INVALID');
-        if(!choices.add(`${poolId}\u0000${groupId}\u0000${subPoolId}\u0000${choiceId}`)
+        const identity=JSON.stringify([poolId,groupId,subPoolId,choiceId]);
+        if(choices.has(identity)
           ||!['PRODUCT','LABEL','NONE'].includes(selection.choiceType)
           ||(selection.choiceType==='PRODUCT')!==(selection.productId!==undefined))throw new Error('MFP_ORDER_READBACK_INVALID');
         if(selection.productId!==undefined)requiredText(selection.productId,'MFP_ORDER_READBACK_INVALID');
+        choices.add(identity);
+        if(selection.optionSelections!==undefined){
+          validateOptionSelections(selection.optionSelections);
+          if(selection.choiceType!=='PRODUCT'&&selection.optionSelections.length)throw new Error('MFP_ORDER_READBACK_INVALID');
+        }
       }
     }
     if(item.settledQuantity!==undefined&&(!Number.isSafeInteger(item.settledQuantity)||item.settledQuantity<0||item.settledQuantity>item.quantity))throw new Error('MFP_ORDER_READBACK_INVALID');
