@@ -87,6 +87,11 @@ jobs:
         run: npm test
       - name: Admin build
         run: npm run build
+      - name: Build Admin V3 assets for Worker packaging
+        working-directory: v3admin
+        run: |
+          npm install --no-audit --no-fund --legacy-peer-deps --package-lock=false
+          npm run build
       - name: Wrangler dry-run
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.jsonc
 

@@ -5,8 +5,12 @@ import {readFormalOptionCenter} from './formal-option-center.ts';
 import {formalProductEditBaseline,saveFormalProductOptions} from './formal-product-options.ts';
 import {useFormalProductNavigationBlocker} from './formal-product-navigation.tsx';
 import {StatusBadge} from './ui.tsx';
+import {FormalProductMediaField} from './product-media-field.tsx';
+import {applyFormalProductMedia,formalProductMediaBaseline,readFormalProductMedia,type FormalProductUploads} from './formal-product-media.ts';
 
 function errorCopy(error:unknown){
+  if(error instanceof Error&&error.message==='FORMAL_PRODUCT_MEDIA_SOURCE_INVALID')return '現有商品圖片資料格式未能讀取。原資料已保留，請先核對草稿。';
+  if(error instanceof Error&&error.message==='FORMAL_PRODUCT_MEDIA_STALE')return '商品圖片已被更新。你的上載仍保留在表單；請重新讀取草稿並核對後再儲存。';
   if(error instanceof V3FormalDraftHttpError){
     if(error.code==='ADMIN_DRAFT_REVISION_CONFLICT')return '另一個分頁已更新正式草稿。你未儲存的內容仍保留在此；重新讀取後核對，再關閉並重新開啟。';
     if(error.code==='ADMIN_DRAFT_BASE_CONFLICT')return '正式版本已改變。舊草稿唔會覆蓋新正式版本；你未儲存的內容仍保留在此。';
@@ -29,10 +33,13 @@ export function FormalProductEditor({productId,onClose}:{productId:string|null;o
     basePrice:product?.basePrice??'',description:product?.description??'',active:product?.active??true,
     bindings:center.productLinks.filter(link=>link.productId===productId).map(({setId,defaultOptionIds})=>({setId,defaultOptionIds:[...defaultOptionIds]})),
     baseline:productId?formalProductEditBaseline(formal.workingSnapshot,productId):'',
+    media:productId?readFormalProductMedia(formal.workingSnapshot,productId):{customerUrl:'',keetaUrl:''},
+    mediaBaseline:productId?formalProductMediaBaseline(formal.workingSnapshot,productId):'',
   }));
   const [name,setName]=useState(initial.name),[categoryId,setCategoryId]=useState(initial.categoryId);
   const [basePrice,setBasePrice]=useState(initial.basePrice),[description,setDescription]=useState(initial.description),[active,setActive]=useState(initial.active);
   const [setIds,setSetIds]=useState(()=>initial.bindings.map(link=>link.setId));
+  const [uploads,setUploads]=useState<FormalProductUploads>({}),[uploading,setUploading]=useState(false);
   // Detached choices stay local until Save/Discard, so an accidental toggle does not erase defaults.
   const [defaults,setDefaults]=useState<Record<string,string[]>>(()=>Object.fromEntries(initial.bindings.map(link=>[link.setId,link.defaultOptionIds])));
   const [error,setError]=useState(''),[confirmClose,setConfirmClose]=useState(false),[uncertain,setUncertain]=useState(false);
@@ -40,8 +47,8 @@ export function FormalProductEditor({productId,onClose}:{productId:string|null;o
   const pendingLeave=useRef<(()=>void)|null>(null),session=useRef<symbol|null>(null);
   const [pending,setPending]=useState(false),savingRef=useRef(false);
   const bindings=setIds.map(setId=>({setId,defaultOptionIds:defaults[setId]??[]}));
-  const dirty=name!==initial.name||categoryId!==initial.categoryId||basePrice!==initial.basePrice||description!==initial.description||active!==initial.active||JSON.stringify(bindings)!==JSON.stringify(initial.bindings);
-  const busy=formal.isSaving||pending;
+  const dirty=name!==initial.name||categoryId!==initial.categoryId||basePrice!==initial.basePrice||description!==initial.description||active!==initial.active||JSON.stringify(bindings)!==JSON.stringify(initial.bindings)||Boolean(uploads.CUSTOMER||uploads.KEETA);
+  const busy=formal.isSaving||pending||uploading;
   const latest=useRef({dirty,busy,uncertain});latest.current={dirty,busy,uncertain};
   const close=()=>onClose();
   const requestClose=()=>{if(busy||savingRef.current)return;if(dirty||uncertain){pendingLeave.current=null;setConfirmClose(true);}else close();};
@@ -79,7 +86,10 @@ export function FormalProductEditor({productId,onClose}:{productId:string|null;o
         if(basePrice!==initial.basePrice)changed.basePrice=fields.basePrice;
         if(description!==initial.description)changed.description=fields.description;
         if(active!==initial.active)changed.active=fields.active;
-        await formal.mutateSnapshot(snapshot=>saveFormalProductOptions(snapshot,product.id,changed,bindings,initial.baseline));
+        await formal.mutateSnapshot(snapshot=>{
+          const saved=saveFormalProductOptions(snapshot,product.id,changed,bindings,initial.baseline);
+          return applyFormalProductMedia(saved,product.id,uploads,initial.mediaBaseline);
+        });
       }
       else await formal.createProduct(fields);
       if(session.current===saveSession)close();
@@ -135,6 +145,13 @@ export function FormalProductEditor({productId,onClose}:{productId:string|null;o
           })}
           <p>本頁只做已知選項來源檢查。儲存草稿不代表完整商品、Server 驗證、正式發佈或主機已套用。</p>
         </section>:<section className='v3-mobile-form-note'>建立基本草稿後，請重新開啟商品設定選項組與預設。此步只建立基本資料，選項尚未配置或驗證；唔代表已完成商品或可發佈。取消不會建立商品。</section>}
+        {product?<section className='v3-functional-section'>
+          <header><div><h3>商品圖片</h3><p>圖片只隨本次儲存寫入草稿，正式發佈前不會取代現行商品資料。</p></div></header>
+          <div className='v3-r2-media-grid'>
+            <FormalProductMediaField storeId={formal.canonical.storeId} productId={product.id} surface='CUSTOMER' value={uploads.CUSTOMER?.mediaUrl??initial.media.customerUrl} disabled={busy||uncertain} onBusyChange={setUploading} onUploaded={result=>setUploads(current=>({...current,CUSTOMER:result}))}/>
+            <FormalProductMediaField storeId={formal.canonical.storeId} productId={product.id} surface='KEETA' value={uploads.KEETA?.mediaUrl??initial.media.keetaUrl} disabled={busy||uncertain} onBusyChange={setUploading} onUploaded={result=>setUploads(current=>({...current,KEETA:result}))}/>
+          </div>
+        </section>:<section className='v3-mobile-form-note'>商品儲存後，重新開啟即可上載圖片。</section>}
         {optionError?<div className='v3-error' role='alert'>{optionError}</div>:null}
         {error?<div className='v3-error' role='alert'>{error}</div>:null}
         {formal.readError?<div className='v3-error'>草稿讀取失敗，未可安全儲存。</div>:null}
@@ -142,7 +159,7 @@ export function FormalProductEditor({productId,onClose}:{productId:string|null;o
         {error||optionError||formal.readError||uncertain?<button type='button' disabled={busy} onClick={()=>void formal.refresh().catch(err=>setError(errorCopy(err)))}>重新讀取草稿</button>:null}
         {historyNotice?<div className='v3-error' role='status'>{historyNotice}</div>:null}
         {confirmClose?<section className='v3-functional-danger' role='alertdialog' aria-label='放棄未儲存變更'><div><strong>放棄未儲存變更？</strong><small>關閉會捨棄本頁尚未儲存的修改；已保存的草稿不受影響。</small></div><button type='button' disabled={busy} onClick={()=>{if(savingRef.current)return;pendingLeave.current=null;setConfirmClose(false);}}>繼續編輯</button><button type='button' disabled={busy} onClick={()=>{if(savingRef.current||busy)return;const proceed=pendingLeave.current;pendingLeave.current=null;close();proceed?.();}}>放棄變更並關閉</button></section>:null}
-        <section className='v3-mobile-form-note'>打印、圖片同 per-output routing 會按已驗證 schema seam 開放；未接好嘅欄位唔會假裝持久化。</section>
+        <section className='v3-mobile-form-note'>打印同 per-output routing 會按已驗證 schema seam 開放；未接好嘅欄位唔會假裝持久化。</section>
       </div>
       <footer className='v3-functional-footer'><button type='button' disabled={busy} onClick={requestClose}>取消</button><button className='v3-primary' type='button' disabled={!valid||busy||Boolean(optionError)||uncertain||formal.isLoading||Boolean(formal.readError)} onClick={save}>{busy?'儲存中…':product?'儲存正式草稿':'建立商品並儲存草稿'}</button></footer>
     </section>
