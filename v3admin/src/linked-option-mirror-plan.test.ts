@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
-import {catalogProjection} from '../../integrations/v3-linked-test.ts';
 import {formalProductEditBaseline,saveFormalProductOptions} from './formal-product-options.ts';
+import {readFormalOptionCenter} from './formal-option-center.ts';
 import {inspectFormalOptionReadiness} from './formal-option-readiness.ts';
 import {applyLinkedOptionMirrorPlan,planLinkedOptionMirrors} from './linked-option-mirror-plan.ts';
 
@@ -25,7 +25,6 @@ function expectBlocked(s:any,code:string,path?:string){
   expect(plan.diagnostics).toContainEqual(expect.objectContaining({code,...(path?{path}:{})}));
   expect(JSON.stringify(s)).toBe(before);
 }
-const envelope=(snapshot:any)=>({snapshot,fingerprint:'comparison-only',revision:1,publishedAt:'2026-10-03T00:00:00Z'});
 
 describe('pure linked mirror compatibility planning',()=>{
   it('repairs the live-shaped empty mirrors which block an unrelated price save without editing that price',()=>{
@@ -40,7 +39,7 @@ describe('pure linked mirror compatibility planning',()=>{
     for(const mode of ['EDIT_SOURCE','PUBLISH'] as const)expect(inspectFormalOptionReadiness(plan.snapshot!,mode).filter(i=>i.severity==='ERROR')).toEqual([]);
     const saved=saveFormalProductOptions(plan.snapshot!,'p2',{basePrice:'20.00'},[],formalProductEditBaseline(plan.snapshot!,'p2')) as any;
     expect(saved.catalog.products[1].basePrice).toBe('20.00');expect((plan.snapshot as any).catalog.products[1].basePrice).toBe('18.00');
-    expect(catalogProjection(envelope(plan.snapshot))).toEqual(catalogProjection(envelope(input)));
+    expect(readFormalOptionCenter(plan.snapshot!)).toEqual(readFormalOptionCenter(input));
   });
   it('preserves exact raw authority, per-product defaults, all extra fields and existing legacy-only metadata',()=>{
     const input=mirrored();input.optionCenter.productLinks[0].defaultOptionIds=['o2'];
@@ -159,8 +158,8 @@ describe('pure linked mirror compatibility planning',()=>{
   it('does not repair unrelated historical product prices',()=>{
     const input=source();input.catalog.products[1].basePrice='1.000';const plan=planLinkedOptionMirrors(input);
     expect(plan.state).toBe('READY');expect((plan.snapshot as any).catalog.products[1].basePrice).toBe('1.000');
-    expect(catalogProjection(envelope(plan.snapshot))).toEqual(catalogProjection(envelope(input)));
-    expect(catalogProjection(envelope(plan.snapshot)).products[1].available).toBe(false);
+    expect((plan.snapshot as any).catalog.products[1].basePrice).toBe(input.catalog.products[1].basePrice);
+    expect(/^\d+(?:\.\d{1,2})?$/.test((plan.snapshot as any).catalog.products[1].basePrice)).toBe(false);
   });
   it('does not expose extension values, unknown keys, or raw money in diagnostics',()=>{
     const input=source();input.optionCenter['secret-looking-key']={value:'PRIVATE-VALUE'};input.optionCenter.sets[0].options[0].priceAdjustment='PRIVATE-MONEY';

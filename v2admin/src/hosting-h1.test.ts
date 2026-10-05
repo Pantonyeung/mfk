@@ -7,7 +7,7 @@ describe('MFK Admin Cloudflare H2 + config sync runtime',()=>{
   it('targets mfk-admin, serves SPA assets, and exposes dedicated Admin + Keeta + Customer runtime Durable Objects',()=>{
     expect(source).toContain('"name": "mfk-admin"');
     expect(source).toContain('"main": "./worker.ts"');
-    expect(source).toContain('"directory": "./dist"');
+    expect(source).toContain('"directory": "../v3admin/dist"');
     expect(source).toContain('"binding": "ASSETS"');
     expect(source).toContain('"not_found_handling": "single-page-application"');
     expect(source).toContain('"durable_objects"');

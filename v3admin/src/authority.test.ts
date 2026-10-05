@@ -6,7 +6,7 @@ describe('MFK Admin V3 authority',()=>{
   it('locks third-party state ownership',()=>{
     expect(V3_ADMIN_STATE_AUTHORITY.server).toBe('TANSTACK_QUERY');
     expect(V3_ADMIN_STATE_AUTHORITY.outbox).toContain('CONDITIONAL_DEXIE_ONLY');
-    expect(V3_ADMIN_STATE_AUTHORITY.authPersistence).toBe('MEMORY_ONLY');
+    expect(V3_ADMIN_STATE_AUTHORITY.authPersistence).toBe('SERVER_HTTP_ONLY_COOKIE_CLIENT_SAFE_VIEW_MEMORY_ONLY');
     expect(V3_ADMIN_STATE_AUTHORITY.canonicalValidation).toBe('SHARED_ADMIN_CONFIG_CONTRACT');
     expect(V3_ADMIN_STATE_AUTHORITY.derivedServerStatusPersisted).toBe(false);
     expect(V3_ADMIN_STATE_AUTHORITY.v2StateModulesImported).toBe(false);
@@ -43,7 +43,7 @@ describe('MFK Admin V3 authority',()=>{
     expect(source).toContain("V3_OPERATIONAL_EVENT_CHANNEL_STATUS='UNBOUND'");
   });
 
-  it('keeps V3 unrouted from production',()=>{
+  it('keeps V3 client-only with no independent deployment command',()=>{
     const pkg=readFileSync(new URL('../package.json',import.meta.url),'utf8');
     expect(pkg).not.toContain('wrangler');
     expect(pkg).not.toContain('"deploy"');

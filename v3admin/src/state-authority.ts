@@ -7,7 +7,7 @@ export const V3_ADMIN_STATE_AUTHORITY=Object.freeze({
   server:'TANSTACK_QUERY',
   outbox:'CONDITIONAL_DEXIE_ONLY_IF_OFFLINE_COMMAND_IS_PRODUCT_APPROVED',
   localDraft:'REACT_OR_ZUSTAND_NON_AUTHORITATIVE',
-  authPersistence:'MEMORY_ONLY',
+  authPersistence:'SERVER_HTTP_ONLY_COOKIE_CLIENT_SAFE_VIEW_MEMORY_ONLY',
   canonicalValidation:'SHARED_ADMIN_CONFIG_CONTRACT',
   derivedServerStatusPersisted:false,
   v2StateModulesImported:false,

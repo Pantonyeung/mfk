@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - 'v2admin/**'
+      - 'v3admin/**'
       - 'contracts/**'
       - '!v2admin/BUILD_ID'
       - '!v2admin/DEPLOY_REQUEST'
@@ -35,11 +36,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund --legacy-peer-deps --package-lock=false
-      - run: npm test
-      - run: npm run build
+      - name: Install existing Worker dependencies
+        run: npm install --no-audit --no-fund --legacy-peer-deps --package-lock=false
+      - name: Test existing Worker and authority
+        run: npm test
+      - name: Compile-check legacy client
+        run: npm run build
         env:
           MFK_SOURCE_SHA: ${{ github.sha }}
+      - name: Install Admin V3 client dependencies
+        working-directory: v3admin
+        run: npm install --no-audit --no-fund --legacy-peer-deps --package-lock=false
+      - name: Test Admin V3 client
+        working-directory: v3admin
+        run: npm test
+      - name: Typecheck Admin V3 client
+        working-directory: v3admin
+        run: npm run typecheck
+      - name: Build exact Admin V3 client assets
+        working-directory: v3admin
+        run: npm run build
+        env:
+          MFK_SOURCE_SHA: ${{ github.sha }}
+          MFK_V3ADMIN_RELEASE_ID: v3admin-${{ github.sha }}
+          VITE_MFK_V3_CONFIG_WRITES_ENABLED: '1'
       - name: Prepare mfk-admin runtime secrets
         shell: bash
         env:
@@ -101,16 +121,26 @@ jobs:
           set -euo pipefail
           node <<'NODE'
           const expected=process.env.EXPECTED_SHA;
-          const endpoint='https://admin.morefunos.com/api/health';
+          const healthEndpoint='https://admin.morefunos.com/api/health';
+          const releaseEndpoint='https://admin.morefunos.com/release.json';
           const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
           let last='no response';
           for(let attempt=1;attempt<=12;attempt++){
             try{
-              const response=await fetch(endpoint,{headers:{accept:'application/json','cache-control':'no-cache'}});
-              const body=await response.json();
-              last=JSON.stringify({status:response.status,body});
-              if(response.ok&&body?.ok===true&&body?.service==='mfk-admin'&&body?.sourceSha===expected){
-                console.log('RELEASED sourceSha='+body.sourceSha);
+              const headers={accept:'application/json','cache-control':'no-cache'};
+              const [healthResponse,releaseResponse]=await Promise.all([
+                fetch(healthEndpoint+'?ts='+Date.now(),{headers,cache:'no-store'}),
+                fetch(releaseEndpoint+'?ts='+Date.now(),{headers,cache:'no-store'}),
+              ]);
+              const health=await healthResponse.json();
+              const release=await releaseResponse.json();
+              last=JSON.stringify({healthStatus:healthResponse.status,health,releaseStatus:releaseResponse.status,release});
+              if(
+                healthResponse.ok&&health?.ok===true&&health?.service==='mfk-admin'&&health?.sourceSha===expected&&
+                releaseResponse.ok&&release?.sourceSha===expected&&release?.releaseId==='v3admin-'+expected&&
+                release?.configurationWritesEnabled===true&&release?.mode==='ACCEPTANCE'
+              ){
+                console.log('RELEASED sourceSha='+health.sourceSha+' clientRelease='+release.releaseId);
                 process.exit(0);
               }
             }catch(error){last=String(error);}

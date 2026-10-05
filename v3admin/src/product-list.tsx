@@ -212,11 +212,11 @@ function ProductMediaField({
     }finally{setBusy(false);}
   };
   return <section className="v3-r2-media-field">
-    <header><div><strong>{label}</strong><small>{description}</small></div><StatusBadge tone={value?'good':enabled?'neutral':'warning'}>{value?'R2 已有圖片':enabled?'未設定':'入口已開 · R2 待接通'}</StatusBadge></header>
+    <header><div><strong>{label}</strong><small>{description}</small></div><StatusBadge tone={value?'good':enabled?'neutral':'warning'}>{value?'R2 已有圖片':enabled?'未設定':'今次未接駁'}</StatusBadge></header>
     <div className="v3-r2-media-body">
       <div className="v3-r2-media-preview">{value?<img src={value} alt={label}/>:<span>未有圖片</span>}</div>
       <div className="v3-r2-media-actions">
-        <label className={"v3-r2-upload-button"+(!enabled?" is-disabled":"")}><span>{!enabled?'R2 待認收後接通':busy?'上載中…':value?'更換圖片':'上載圖片'}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy||!enabled} onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);event.currentTarget.value='';}}/></label>
+        <label className={"v3-r2-upload-button"+(!enabled?" is-disabled":"")}><span>{!enabled?'圖片上載今次未接駁':busy?'上載中…':value?'更換圖片':'上載圖片'}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/avif" disabled={busy||!enabled} onChange={event=>{const file=event.target.files?.[0];if(file)void upload(file);event.currentTarget.value='';}}/></label>
         {value?<><small>R2 Object</small><code>{r2RefFromUrl(value)||'R2 media ref'}</code></>:null}
         {error?<div className="v3-error" role="alert">{error}</div>:null}
       </div>
@@ -316,7 +316,7 @@ function PreviewProductEditor({productId,onClose}:{productId:string|null;onClose
             <ProductMediaField label="自家／Customer 顯示圖" description="Customer、SMM 等自家介面預設使用。" value={customerImage} productId={draftId} surface="CUSTOMER" onUploaded={setCustomerImage}/>
             <ProductMediaField label="Keeta 平台圖" description="第三方平台獨立圖片，可同自家顯示圖不同。" value={keetaImage} productId={draftId} surface="KEETA" onUploaded={setKeetaImage}/>
           </div>
-          <small>Storage Policy：{PRODUCT_MEDIA_STORAGE_POLICY.binaryStore} · 入口已建立 · R2 正式接通延後至 Admin 認收後 · Browser 無 R2 credential · 最高 8MB</small>
+          <small>Storage Policy：{PRODUCT_MEDIA_STORAGE_POLICY.binaryStore} · 今次 C50 整合不新增 R2／圖片 API · Browser 無 R2 credential · 後續另行接駁</small>
         </section>
 
         <section className="v3-functional-section">
@@ -481,7 +481,7 @@ export function ProductListPage({canonicalSnapshot,previewMode=false,formalDraft
   };
 
   return <div className="v3-product-page">
-    {previewMode?<div className="v3-preview-banner" role="status"><strong>產品管理已接實際 Preview State</strong><span>圖片入口已建立，產品圖正式只會存 R2；目前 R2 連線按驗收 Gate 暫未啟用。產品／選項／套餐修改會喺 Preview session 即時互相反映。</span></div>:null}
+    {previewMode?<div className="v3-preview-banner" role="status"><strong>產品管理已接實際 Preview State</strong><span>今次 C50 整合不新增 R2／圖片 API；產品／選項／套餐修改會喺 Preview session 即時互相反映。</span></div>:null}
     <PageHeader
       eyebrow="菜單管理"
       title="產品管理"
