@@ -1,7 +1,10 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {CUSTOMER_V3_ASSETS as A,CUSTOMER_V3_HERO_SLIDES as HERO_SLIDES} from './assets';
-import {CheckoutScreen,JarScreen,MenuScreen,ProductScreen} from './ordering-screens';
-import {CUSTOMER_ACCEPTANCE} from './acceptance-capabilities';
+import {CheckoutScreen,JarScreen,MenuScreen,ProductScreen,PublishedMenuScreen,PublishedProductScreen,PublishedJarScreen,PublishedCheckoutScreen} from './ordering-screens';
+import {PublishedOrdersScreen,PublishedOrderDetailScreen,PublishedSearchScreen} from './customer-screens';
+import {resolveCustomerConsumerPort} from './customer-runtime';
+import {createCustomerConsumerController} from './customer-controller';
+import {CUSTOMER_ACCEPTANCE,customerConsumerNotice} from './acceptance-capabilities';
 import {CUSTOMER_BUILD_IDENTITY} from './build-identity';
 import {FeaturedCampaignDialog,NotificationsScreen,OffersScreen,OrderDetailScreen,OrdersScreen,PickupGuideScreen,PopularCombosScreen,ProfileScreen,ReorderScreen,SearchScreen,StoreStatusSheet} from './customer-screens';
 import {PREVIEW_HOME as vm} from './preview-fixture';
@@ -40,7 +43,7 @@ const scrollToId=(id:string)=>{
   });
 };
 
-function Header({onOpenStore,onNavigate}:Readonly<{onOpenStore:()=>void;onNavigate:(route:CustomerRoute)=>void}>){
+function Header({onOpenStore,onNavigate,storeLabel=vm.storeStatusLabel,storeState=vm.storeStatus}:Readonly<{onOpenStore:()=>void;onNavigate:(route:CustomerRoute)=>void;storeLabel?:string;storeState?:'open'|'closed'}>){
   return <header className="header">
     <button className="logo-button" type="button" onClick={()=>onNavigate('home')} aria-label="返回首頁">
       <img className="logo" src={A.logo} alt="磨飯 More Fun"/>
@@ -48,11 +51,11 @@ function Header({onOpenStore,onNavigate}:Readonly<{onOpenStore:()=>void;onNaviga
     <button
       className="pill store-status"
       type="button"
-      data-state={vm.storeStatus}
+      data-state={storeState}
       onClick={onOpenStore}
-      aria-label={`店舖狀態：${vm.storeStatusLabel}`}
+      aria-label={`店舖狀態：${storeLabel}`}
     >
-      <span className="status-dot"/><b>{vm.storeStatusLabel}</b><Icon name="chevron"/>
+      <span className="status-dot"/><b>{storeLabel}</b><Icon name="chevron"/>
     </button>
     <button className="round bell" type="button" onClick={()=>onNavigate('notifications')} aria-label="通知">
       <Icon name="bell"/><i/>
@@ -154,17 +157,17 @@ function Lifestyle(){
   </section>;
 }
 
-function Recent({onViewAll,onReorder}:Readonly<{onViewAll:()=>void;onReorder:()=>void}>){
+function Recent({onViewAll,onReorder,recentOrder=vm.recentOrder}:Readonly<{onViewAll:()=>void;onReorder:()=>void;recentOrder?:typeof vm.recentOrder}>){
   return <section id="recent-order" className="recent-section">
     <div className="recent-title">
       <h2><Icon name="history"/>最近訂單</h2>
       <button type="button" onClick={onViewAll}>查看全部 <Arrow/></button>
     </div>
-    {vm.recentOrder?<button className="recent-card" type="button" onClick={onReorder}>
+    {recentOrder?<button className="recent-card" type="button" onClick={onReorder}>
       <span className="recent-avatar"><img src={A.maleHeroR2} alt=""/></span>
       <span>
-        <strong>{vm.recentOrder.itemSummary}</strong>
-        <small>{vm.recentOrder.orderedAtLabel}</small>
+        <strong>{recentOrder.itemSummary}</strong>
+        <small>{recentOrder.orderedAtLabel}</small>
       </span>
       <b>再來一單</b>
     </button>:<div className="recent-empty">
@@ -227,13 +230,25 @@ function JarTransferAnimation({transfer}:Readonly<{transfer:JarTransfer}>){
 }
 
 export function CustomerV3App(){
+  const [consumer]=useState(()=>createCustomerConsumerController(resolveCustomerConsumerPort()));
+  const consumerState=useSyncExternalStore(consumer.subscribe,consumer.getSnapshot);
+  const published=consumerState.snapshot;
+  const hasConsumerWorkspace=Boolean(published||consumerState.workspace.cart.length||consumerState.intent);
+  const [selectedOrderId,setSelectedOrderId]=useState<string|null>(()=>typeof window.history.state?.mfpCustomerOrderId==='string'?window.history.state.mfpCustomerOrderId:null);
+  useEffect(()=>{
+    void consumer.refresh();
+    const refresh=()=>{void consumer.refresh();};
+    window.addEventListener('online',refresh);
+    window.addEventListener('focus',refresh);
+    return()=>{window.removeEventListener('online',refresh);window.removeEventListener('focus',refresh);};
+  },[consumer]);
   const knownRoutes:readonly CustomerRoute[]=['home','search','notifications','menu','popular','offers','pickup-guide','product','jar','checkout','orders','order-detail','reorder','profile'];
   const readRoute=():CustomerRoute=>{
     const hash=window.location.hash.slice(1) as CustomerRoute;
     return knownRoutes.includes(hash)?hash:'home';
   };
   const [route,setRoute]=useState<CustomerRoute>(readRoute);
-  const [selectedProductId,setSelectedProductId]=useState(PREVIEW_PRODUCTS[0].id);
+  const [selectedProductId,setSelectedProductId]=useState(()=>typeof window.history.state?.mfpCustomerProductId==='string'?window.history.state.mfpCustomerProductId:PREVIEW_PRODUCTS[0].id);
   const [productReturnRoute,setProductReturnRoute]=useState<CustomerRoute>('menu');
   const [jarItems,setJarItems]=useState<JarItem[]>([]);
   const [showStore,setShowStore]=useState(false);
@@ -248,7 +263,7 @@ export function CustomerV3App(){
     else window.location.hash=next;
   };
   const openMenu=()=>navigate('menu');
-  const openProduct=(id:string,returnRoute:CustomerRoute='menu')=>{setSelectedProductId(id);setProductReturnRoute(returnRoute);navigate('product');};
+  const openProduct=(id:string,returnRoute:CustomerRoute='menu')=>{setSelectedProductId(id);setProductReturnRoute(returnRoute);navigate('product');window.history.replaceState({...window.history.state,mfpCustomerProductId:id},'');};
   const addToJar=(item:JarItem,origin:JarTransfer['origin'])=>{
     setJarItems(current=>[...current,item]);
     setJarAnnouncement(`${item.product.name}已加入記憶罐，共 ${item.quantity} 件。`);
@@ -265,7 +280,11 @@ export function CustomerV3App(){
   const selectedProduct=PREVIEW_PRODUCTS.find(product=>product.id===selectedProductId)??PREVIEW_PRODUCTS[0];
 
   useEffect(()=>{
-    const onHashChange=()=>setRoute(readRoute());
+    const onHashChange=()=>{
+      setRoute(readRoute());
+      if(typeof window.history.state?.mfpCustomerProductId==='string')setSelectedProductId(window.history.state.mfpCustomerProductId);
+      if(typeof window.history.state?.mfpCustomerOrderId==='string')setSelectedOrderId(window.history.state.mfpCustomerOrderId);
+    };
     const onOnline=()=>setOnline(true);
     const onOffline=()=>setOnline(false);
     window.addEventListener('hashchange',onHashChange);
@@ -310,11 +329,11 @@ export function CustomerV3App(){
     };
   },[route]);
 
-  const screen=route==='home'?<>
+  const previewScreen=route==='home'?<>
       <Hero onStart={openMenu}/>
       <Quick onSelect={openQuick}/>
       <Lifestyle/>
-      <Recent onViewAll={()=>navigate('orders')} onReorder={()=>navigate('reorder')}/>
+      <Recent onViewAll={()=>navigate('orders')} onReorder={()=>navigate(published?'orders':'reorder')} recentOrder={published?(published.history[0]?{itemSummary:published.history[0].itemSummary,orderedAtLabel:published.history[0].completedAt}:null):vm.recentOrder}/>
     </>:route==='search'?<SearchScreen onBack={()=>navigate('home')} onOpenProduct={id=>openProduct(id,'search')}/>
       :route==='notifications'?<NotificationsScreen onBack={()=>navigate('home')}/>
       :route==='menu'?<MenuScreen onOpenProduct={id=>openProduct(id,'menu')} onBack={()=>navigate('home')}/>
@@ -330,19 +349,31 @@ export function CustomerV3App(){
       :route==='profile'?<ProfileScreen onBack={()=>navigate('home')}/>
       :<JarScreen items={jarItems} onBack={()=>navigate('menu')} onBrowse={openMenu} onQuantity={updateJarQuantity} onRemove={removeJarItem} onCheckout={()=>jarItems.length&&navigate('checkout')}/>;
 
-  return <div className="shell">
-    <Header onOpenStore={()=>setShowStore(true)} onNavigate={navigate}/>
+  const publishedProduct=published?.menu?.products.find(row=>row.productId===selectedProductId);
+  const publishedMenu=published?.menu;
+  const screen=published&&publishedMenu&&route==='menu'?<PublishedMenuScreen menu={publishedMenu} onOpenProduct={id=>openProduct(id,'menu')} onBack={()=>navigate('home')}/>
+    :published&&route==='search'?<PublishedSearchScreen snapshot={published} onBack={()=>navigate('home')} onOpenProduct={id=>openProduct(id,'search')}/>
+    :published&&publishedMenu&&route==='product'?(publishedProduct?<PublishedProductScreen key={`${publishedProduct.productId}:${publishedMenu.revision}`} product={publishedProduct} menu={publishedMenu} onBack={()=>navigate(productReturnRoute)} onAdd={(line,origin)=>{consumer.addLine(line);setJarAnnouncement(`${line.productName}已加入記憶罐`);if(publishedProduct.imageUrl)setJarTransfer({id:Date.now(),image:publishedProduct.imageUrl,origin});navigate('menu');}}/>:<section className="app-screen"><p role="status">餐點資料已更新，請重新選擇。</p><button type="button" onClick={openMenu}>返回菜單</button></section>)
+    :hasConsumerWorkspace&&route==='jar'?<PublishedJarScreen state={consumerState} controller={consumer} onBack={openMenu} onBrowse={openMenu} onCheckout={()=>navigate('checkout')}/>
+    :hasConsumerWorkspace&&route==='checkout'?<PublishedCheckoutScreen state={consumerState} controller={consumer} onBack={()=>navigate('jar')} onViewOrders={()=>{void consumer.refresh();navigate('orders');}}/>
+    :published&&route==='orders'?<PublishedOrdersScreen snapshot={published} onBack={()=>navigate('home')} onDetail={id=>{setSelectedOrderId(id);navigate('order-detail');window.history.replaceState({...window.history.state,mfpCustomerOrderId:id},'');}} onRefresh={()=>void consumer.refresh()}/>
+    :published&&route==='order-detail'?<PublishedOrderDetailScreen snapshot={published} orderId={selectedOrderId} onBack={()=>navigate('orders')} onRefresh={()=>void consumer.refresh()}/>
+    :previewScreen;
+
+  return <div className="shell" data-customer-consumer={consumerState.connection}>
+    <Header onOpenStore={()=>setShowStore(true)} onNavigate={navigate} storeLabel={published?(published.store?.channelAvailable?'線上接單資料已連接':'線上接單暫停'):undefined} storeState={published?(published.store?.channelAvailable?'open':'closed'):undefined}/>
     {!online&&<div className="network-banner" role="status">暫時離線・部分資料可能未更新</div>}
     <aside className="acceptance-notice" aria-label="Customer V3 驗收狀態" data-customer-acceptance={CUSTOMER_ACCEPTANCE.mode} data-customer-build={CUSTOMER_BUILD_IDENTITY.buildId}>
-      <strong>Customer V3 驗收預覽・服務未接駁</strong>
-      <p>{CUSTOMER_ACCEPTANCE.notice}</p>
+      <strong>{published?'Customer V3・門店菜單與訂單資料':'Customer V3・示範畫面／門店服務未接駁'}</strong>
+      <p>{published?customerConsumerNotice(true):CUSTOMER_ACCEPTANCE.notice}</p>
+      {(consumerState.connection==='ERROR'||consumerState.connection==='LOADING')&&<p role="status">{consumerState.connection==='LOADING'?'正在讀取門店資料…':'門店資料暫時未接通；已保存的草稿仍可查看，示範內容不會建立訂單。'}<button type="button" disabled={consumerState.connection==='LOADING'} onClick={()=>void consumer.refresh()}>重試門店資料</button></p>}
       <details><summary>版本及來源</summary><span>Build: {CUSTOMER_BUILD_IDENTITY.buildId}</span><span>Source: {CUSTOMER_BUILD_IDENTITY.sourceCommit}{CUSTOMER_BUILD_IDENTITY.sourceDirty?' (working tree)':''}</span><span>Content SHA-256: {CUSTOMER_BUILD_IDENTITY.sourceDigest}</span><span>Built: {CUSTOMER_BUILD_IDENTITY.builtAt}</span></details>
     </aside>
     <main className={route==='home'?'':'destination-main'}>{screen}</main>
-    {showStore&&<StoreStatusSheet onClose={()=>setShowStore(false)}/>}
+    {showStore&&<StoreStatusSheet onClose={()=>setShowStore(false)} store={published?.store}/>}
     {showFeatured&&<FeaturedCampaignDialog onClose={()=>setShowFeatured(false)} onOpenProduct={id=>{setShowFeatured(false);openProduct(id,'home');}}/>}
     {jarTransfer&&<JarTransferAnimation key={jarTransfer.id} transfer={jarTransfer}/>}
     <span className="sr-only" aria-live="polite">{jarAnnouncement}</span>
-    <BottomNav route={route} jarCount={jarItemCount(jarItems)} jarAnimating={Boolean(jarTransfer)} onNavigate={navigate}/>
+    <BottomNav route={route} jarCount={hasConsumerWorkspace?consumerState.workspace.cart.reduce((sum,line)=>sum+line.quantity,0):jarItemCount(jarItems)} jarAnimating={Boolean(jarTransfer)} onNavigate={navigate}/>
   </div>;
 }
