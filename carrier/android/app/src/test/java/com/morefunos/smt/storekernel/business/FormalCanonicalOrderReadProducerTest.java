@@ -1,6 +1,8 @@
 package com.morefunos.smt.storekernel.business;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 
 import org.json.JSONArray;
@@ -27,8 +29,90 @@ public final class FormalCanonicalOrderReadProducerTest {
         assertEquals("REFUND", order.adjustments().get(0).type());
         assertEquals(Long.valueOf(500), order.adjustments().get(0).amountMinor());
         assertEquals("LESS_ICE", order.items().get(0).options().get(0));
+        assertEquals("SUB-ORDER-1", order.submissionId());
+        assertEquals("IDEMP-ORDER-1", order.idempotencyKey());
+        assertEquals("OPTION-LESS-ICE", order.items().get(0).optionSelections().get(0).optionIds().get(0));
+        assertEquals("COMBO-A", order.items().get(1).combo());
+        assertEquals("CHOICE-RICE-BALL", order.items().get(1).comboSelections().get(0).choiceId());
         assertThrows(UnsupportedOperationException.class, order.adjustments()::clear);
         assertThrows(UnsupportedOperationException.class, order.items().get(0).options()::clear);
+        assertThrows(UnsupportedOperationException.class, order.items().get(1).comboSelections()::clear);
+    }
+
+    @Test
+    public void leavesAbsentSubmissionAndSelectionHistoryAbsentInsteadOfInventingIt() throws Exception {
+        final JSONObject legacy = full();
+        legacy.remove("submissionId");
+        legacy.remove("idempotencyKey");
+        legacy.remove("normalizedIntent");
+        final FormalCanonicalOrderReadProducer.CanonicalOrder order =
+            FormalCanonicalOrderReadProducer.parse("MF01", "ORDER-1", 3, legacy.toString());
+        final JSONObject encoded = FormalCanonicalOrderReadProducer.toJson(order);
+
+        assertNull(order.submissionId());
+        assertNull(order.idempotencyKey());
+        assertNull(order.items().get(0).optionSelections());
+        assertFalse(encoded.has("submissionId"));
+        assertFalse(encoded.has("idempotencyKey"));
+        assertFalse(encoded.getJSONArray("items").getJSONObject(0).has("optionSelections"));
+    }
+
+    @Test
+    public void rejectsMissingNormalizedIntentLine() throws Exception {
+        final JSONObject state = full();
+        state.getJSONObject("normalizedIntent").getJSONArray("lines").remove(1);
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsExtraNormalizedIntentLine() throws Exception {
+        final JSONObject state = full();
+        final JSONArray lines = state.getJSONObject("normalizedIntent").getJSONArray("lines");
+        lines.put(new JSONObject(lines.getJSONObject(0).toString()).put("cartLineId", "LINE-EXTRA"));
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsMisKeyedNormalizedIntentLineWithEqualLineCount() throws Exception {
+        final JSONObject state = full();
+        state.getJSONObject("normalizedIntent").getJSONArray("lines")
+            .getJSONObject(0).put("cartLineId", "LINE-OTHER");
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsPresentEmptyNormalizedIntentLines() throws Exception {
+        final JSONObject state = full();
+        state.getJSONObject("normalizedIntent").put("lines", new JSONArray());
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsDuplicateNormalizedIntentLineIds() throws Exception {
+        final JSONObject state = full();
+        final JSONArray lines = state.getJSONObject("normalizedIntent").getJSONArray("lines");
+        lines.put(1, new JSONObject(lines.getJSONObject(0).toString()));
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
+    public void rejectsPresentNullNormalizedIntentInsteadOfTreatingItAsLegacyAbsence() throws Exception {
+        expect("MFP_ORDER_READBACK_INVALID", full().put("normalizedIntent", JSONObject.NULL));
+    }
+
+    @Test
+    public void retainsSelectionsByLineIdWhenNormalizedIntentLinesAreReordered() throws Exception {
+        final JSONObject state = full();
+        final JSONObject intent = state.getJSONObject("normalizedIntent");
+        final JSONArray lines = intent.getJSONArray("lines");
+        intent.put("lines", new JSONArray().put(lines.getJSONObject(1)).put(lines.getJSONObject(0)));
+        final FormalCanonicalOrderReadProducer.CanonicalOrder order =
+            FormalCanonicalOrderReadProducer.parse("MF01", "ORDER-1", 3, state.toString());
+
+        assertEquals("LINE-1", order.items().get(0).lineId());
+        assertEquals("OPTION-LESS-ICE", order.items().get(0).optionSelections().get(0).optionIds().get(0));
+        assertEquals("LINE-2", order.items().get(1).lineId());
+        assertEquals("CHOICE-RICE-BALL", order.items().get(1).comboSelections().get(0).choiceId());
     }
 
     @Test
@@ -72,6 +156,8 @@ public final class FormalCanonicalOrderReadProducerTest {
             .put("schema", "mfp.canonical-order.v1")
             .put("storeId", "MF01")
             .put("orderId", "ORDER-1")
+            .put("submissionId", "SUB-ORDER-1")
+            .put("idempotencyKey", "IDEMP-ORDER-1")
             .put("displayNumber", "K088")
             .put("source", "KEETA")
             .put("sourceIdentity", new JSONObject()
@@ -96,7 +182,40 @@ public final class FormalCanonicalOrderReadProducerTest {
                 .put("settledQuantity", 0)
                 .put("unitMinor", 5_000)
                 .put("options", new JSONArray().put("LESS_ICE"))
-                .put("note", "No straw")))
+                .put("note", "No straw"))
+                .put(new JSONObject()
+                    .put("lineId", "LINE-2")
+                    .put("name", "Combo A")
+                    .put("quantity", 2)
+                    .put("unitMinor", 2_500)
+                    .put("combo", "COMBO-A")))
+            .put("normalizedIntent", new JSONObject()
+                .put("schema", "mfp.normalized-ordering-intent.v1")
+                .put("lines", new JSONArray()
+                    .put(new JSONObject()
+                        .put("cartLineId", "LINE-1")
+                        .put("kind", "PRODUCT")
+                        .put("productId", "DRINK-1")
+                        .put("comboId", JSONObject.NULL)
+                        .put("note", "No straw")
+                        .put("optionSelections", new JSONArray().put(new JSONObject()
+                            .put("optionSetId", "ICE")
+                            .put("optionIds", new JSONArray().put("OPTION-LESS-ICE"))))
+                        .put("comboSelections", new JSONArray()))
+                    .put(new JSONObject()
+                        .put("cartLineId", "LINE-2")
+                        .put("kind", "COMBO")
+                        .put("productId", JSONObject.NULL)
+                        .put("comboId", "COMBO-A")
+                        .put("note", "Set note")
+                        .put("optionSelections", new JSONArray())
+                        .put("comboSelections", new JSONArray().put(new JSONObject()
+                            .put("poolId", "POOL-MAIN")
+                            .put("groupId", "GROUP-MAIN")
+                            .put("subPoolId", "SUBPOOL-RICE")
+                            .put("choiceId", "CHOICE-RICE-BALL")
+                            .put("choiceType", "PRODUCT")
+                            .put("productId", "RICE-BALL-1"))))))
             .put("adjustments", new JSONArray().put(new JSONObject()
                 .put("adjustmentId", "REFUND-1")
                 .put("type", "REFUND")

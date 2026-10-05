@@ -7,11 +7,13 @@ import androidx.annotation.NonNull;
 import com.morefunos.smt.storekernel.StoreKernelContract;
 import com.morefunos.smt.storekernel.StoreKernelTransactionCoordinator;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -25,6 +27,7 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
     private final FormalBusinessCommandRouter router;
     private final Notifier notifier;
     private final StoreKernelTransactionCoordinator coordinator;
+    private final StoreKernelTransactionCoordinator readCoordinator;
     private final FormalCheckoutRoomSecurityProducer checkoutSecurity;
     private final FormalQuoteRoomProducer quoteProducer;
 
@@ -74,25 +77,28 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
             new FormalBusinessCommandRouter(new CoordinatorGateway(coordinator), security, handlers),
             notifier,
             ownedCoordinator,
+            coordinator,
             security,
             new FormalQuoteRoomProducer(coordinator, clock, quoteTtlMs)
         );
     }
 
     public FormalBusinessCommandBridgeController(FormalBusinessCommandRouter router, Notifier notifier) {
-        this(router, notifier, null, null, null);
+        this(router, notifier, null, null, null, null);
     }
 
     private FormalBusinessCommandBridgeController(
         FormalBusinessCommandRouter router,
         Notifier notifier,
         StoreKernelTransactionCoordinator coordinator,
+        StoreKernelTransactionCoordinator readCoordinator,
         FormalCheckoutRoomSecurityProducer checkoutSecurity,
         FormalQuoteRoomProducer quoteProducer
     ) {
         this.router = router;
         this.notifier = notifier;
         this.coordinator = coordinator;
+        this.readCoordinator = readCoordinator;
         this.checkoutSecurity = checkoutSecurity;
         this.quoteProducer = quoteProducer;
     }
@@ -127,6 +133,47 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
                 );
                 return accepted(request.requestId);
             }
+            if (FormalBusinessCommandContract.ORDER_LIST_READ.equals(type)) {
+                if (checkoutSecurity == null || readCoordinator == null) {
+                    return error(requestId, "FORMAL_ORDER_READ_UNBOUND");
+                }
+                final FormalBusinessCommandContract.OrderListReadRequest request =
+                    FormalBusinessCommandContract.parseOrderListRead(rawMessage);
+                completeOrderList(
+                    checkoutSecurity.readAdmission(
+                        request.storeId,
+                        request.deviceId,
+                        request.staffSessionRef
+                    ).thenCompose(ignored -> new FormalCanonicalOrderReadProducer(
+                        readCoordinator,
+                        request.storeId
+                    ).readOrders(request.limit)),
+                    request.requestId,
+                    request.storeId
+                );
+                return accepted(request.requestId);
+            }
+            if (FormalBusinessCommandContract.ORDER_READ.equals(type)) {
+                if (checkoutSecurity == null || readCoordinator == null) {
+                    return error(requestId, "FORMAL_ORDER_READ_UNBOUND");
+                }
+                final FormalBusinessCommandContract.OrderReadRequest request =
+                    FormalBusinessCommandContract.parseOrderRead(rawMessage);
+                completeOrderRead(
+                    checkoutSecurity.readAdmission(
+                        request.storeId,
+                        request.deviceId,
+                        request.staffSessionRef
+                    ).thenCompose(ignored -> new FormalCanonicalOrderReadProducer(
+                        readCoordinator,
+                        request.storeId
+                    ).readOrder(request.orderId)),
+                    request.requestId,
+                    request.storeId,
+                    request.orderId
+                );
+                return accepted(request.requestId);
+            }
             if (FormalBusinessCommandContract.COMMAND.equals(type)) {
                 final FormalBusinessCommandContract.CommandEnvelope command = FormalBusinessCommandContract.parseCommand(rawMessage);
                 complete(router.submit(command), command.requestId, command.submissionId);
@@ -149,6 +196,64 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
             }
             return error(requestId, code);
         }
+    }
+
+    private void completeOrderList(
+        CompletableFuture<List<FormalCanonicalOrderReadProducer.CanonicalOrder>> future,
+        String requestId,
+        String storeId
+    ) {
+        future.whenComplete((orders, failure) -> {
+            try {
+                if (failure != null) {
+                    notifier.post(error(requestId, stableCode(failure, "FORMAL_ORDER_READ_FAILED")));
+                    return;
+                }
+                final JSONArray rows = new JSONArray();
+                for (FormalCanonicalOrderReadProducer.CanonicalOrder order : orders) {
+                    rows.put(FormalCanonicalOrderReadProducer.toJson(order));
+                }
+                notifier.post(new JSONObject()
+                    .put("protocolVersion", FormalBusinessCommandContract.PROTOCOL_VERSION)
+                    .put("type", FormalBusinessCommandContract.ORDER_LIST_RESULT)
+                    .put("schema", "mfp.canonical-orders.list.v1")
+                    .put("requestId", requestId)
+                    .put("storeId", storeId)
+                    .put("readAt", Instant.now().toString())
+                    .put("orders", rows)
+                    .toString());
+            } catch (JSONException encodingError) {
+                notifier.post(error(requestId, "FORMAL_ORDER_READ_ENCODING_FAILED"));
+            }
+        });
+    }
+
+    private void completeOrderRead(
+        CompletableFuture<FormalCanonicalOrderReadProducer.CanonicalOrder> future,
+        String requestId,
+        String storeId,
+        String orderId
+    ) {
+        future.whenComplete((order, failure) -> {
+            try {
+                if (failure != null) {
+                    notifier.post(error(requestId, stableCode(failure, "FORMAL_ORDER_READ_FAILED")));
+                    return;
+                }
+                notifier.post(new JSONObject()
+                    .put("protocolVersion", FormalBusinessCommandContract.PROTOCOL_VERSION)
+                    .put("type", FormalBusinessCommandContract.ORDER_READ_RESULT)
+                    .put("schema", "mfp.canonical-order.read.v1")
+                    .put("requestId", requestId)
+                    .put("storeId", storeId)
+                    .put("orderId", orderId)
+                    .put("found", order != null)
+                    .put("order", order == null ? JSONObject.NULL : FormalCanonicalOrderReadProducer.toJson(order))
+                    .toString());
+            } catch (JSONException encodingError) {
+                notifier.post(error(requestId, "FORMAL_ORDER_READ_ENCODING_FAILED"));
+            }
+        });
     }
 
     private void completeQuote(

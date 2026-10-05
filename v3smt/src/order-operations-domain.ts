@@ -17,6 +17,18 @@ export interface MfpCanonicalOrderItem{
   readonly options?:readonly string[];
   readonly combo?:string;
   readonly note?:string;
+  readonly optionSelections?:readonly Readonly<{
+    optionSetId:string;
+    optionIds:readonly string[];
+  }>[];
+  readonly comboSelections?:readonly Readonly<{
+    poolId:string;
+    groupId:string;
+    subPoolId:string;
+    choiceId:string;
+    choiceType:'PRODUCT'|'LABEL'|'NONE';
+    productId?:string;
+  }>[];
 }
 
 export interface MfpOrderAdjustmentReference{
@@ -32,6 +44,8 @@ export interface MfpOrderAdjustmentReference{
 
 export interface MfpCanonicalOrder{
   readonly orderId:string;
+  readonly submissionId?:string;
+  readonly idempotencyKey?:string;
   readonly displayNumber:string;
   readonly source:MfpOrderSource;
   readonly externalOrderNumber?:string;
@@ -125,6 +139,13 @@ export interface MfpEtaPolicyReadModel{
   readonly diningWarningMinutes:number;
 }
 
+export interface MfpCanonicalOrdersReadModel{
+  readonly schema:'mfp.canonical-orders.list.v1';
+  readonly storeId:string;
+  readonly readAt:string;
+  readonly orders:readonly MfpCanonicalOrder[];
+}
+
 export interface MfpOrderOperationsReadModel{
   readonly schema:'mfp.order-operations.read.v1';
   readonly storeId:string;
@@ -178,6 +199,8 @@ export function validateMfpCanonicalOrder(value:MfpCanonicalOrder):MfpCanonicalO
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||raw.draftOnly===true||raw.schema==='mfp.ordering.intent.draft.v1')throw new Error('MFP_ORDER_READBACK_INVALID');
   if(value.lifecycleState!==undefined&&!['ACTIVE','COMPLETED','CANCELLED'].includes(value.lifecycleState))throw new Error('MFP_ORDER_READBACK_INVALID');
   requiredText(value.orderId,'MFP_ORDER_READBACK_INVALID');requiredText(value.displayNumber,'MFP_ORDER_READBACK_INVALID');
+  if(value.submissionId!==undefined)requiredText(value.submissionId,'MFP_ORDER_READBACK_INVALID');
+  if(value.idempotencyKey!==undefined)requiredText(value.idempotencyKey,'MFP_ORDER_READBACK_INVALID');
   requiredText(value.source,'MFP_ORDER_READBACK_INVALID');instant(value.createdAt,'MFP_ORDER_READBACK_INVALID');
   validRevision(value.revision,'MFP_ORDER_READBACK_INVALID');
   if(!['IN_PROGRESS','READY','PICKED_UP','CANCELLED'].includes(value.fulfillmentState))throw new Error('MFP_ORDER_READBACK_INVALID');
@@ -195,7 +218,38 @@ export function validateMfpCanonicalOrder(value:MfpCanonicalOrder):MfpCanonicalO
       if(!Array.isArray(item.options))throw new Error('MFP_ORDER_READBACK_INVALID');
       for(const option of item.options)requiredText(option,'MFP_ORDER_READBACK_INVALID');
     }
+    if(item.optionSelections!==undefined){
+      if(!Array.isArray(item.optionSelections))throw new Error('MFP_ORDER_READBACK_INVALID');
+      const optionSets=new Set<string>();
+      for(const selection of item.optionSelections){
+        if(!selection||typeof selection!=='object'||!optionSets.add(requiredText(selection.optionSetId,'MFP_ORDER_READBACK_INVALID'))
+          ||!Array.isArray(selection.optionIds))throw new Error('MFP_ORDER_READBACK_INVALID');
+        const optionIds=new Set<string>();
+        for(const optionId of selection.optionIds){
+          if(!optionIds.add(requiredText(optionId,'MFP_ORDER_READBACK_INVALID')))throw new Error('MFP_ORDER_READBACK_INVALID');
+        }
+      }
+    }
+    if(item.comboSelections!==undefined){
+      if(!Array.isArray(item.comboSelections))throw new Error('MFP_ORDER_READBACK_INVALID');
+      const choices=new Set<string>();
+      for(const selection of item.comboSelections){
+        if(!selection||typeof selection!=='object')throw new Error('MFP_ORDER_READBACK_INVALID');
+        const poolId=requiredText(selection.poolId,'MFP_ORDER_READBACK_INVALID');
+        const groupId=requiredText(selection.groupId,'MFP_ORDER_READBACK_INVALID');
+        const subPoolId=requiredText(selection.subPoolId,'MFP_ORDER_READBACK_INVALID');
+        const choiceId=requiredText(selection.choiceId,'MFP_ORDER_READBACK_INVALID');
+        if(!choices.add(`${poolId}\u0000${groupId}\u0000${subPoolId}\u0000${choiceId}`)
+          ||!['PRODUCT','LABEL','NONE'].includes(selection.choiceType)
+          ||(selection.choiceType==='PRODUCT')!==(selection.productId!==undefined))throw new Error('MFP_ORDER_READBACK_INVALID');
+        if(selection.productId!==undefined)requiredText(selection.productId,'MFP_ORDER_READBACK_INVALID');
+      }
+    }
     if(item.settledQuantity!==undefined&&(!Number.isSafeInteger(item.settledQuantity)||item.settledQuantity<0||item.settledQuantity>item.quantity))throw new Error('MFP_ORDER_READBACK_INVALID');
+  }
+  if(value.tenderAudit!==undefined){
+    if(!Array.isArray(value.tenderAudit))throw new Error('MFP_ORDER_READBACK_INVALID');
+    for(const tenderId of value.tenderAudit)requiredText(tenderId,'MFP_ORDER_READBACK_INVALID');
   }
   if(value.dining!==undefined){
     if(!value.dining||typeof value.dining!=='object')throw new Error('MFP_ORDER_READBACK_INVALID');
@@ -203,6 +257,20 @@ export function validateMfpCanonicalOrder(value:MfpCanonicalOrder):MfpCanonicalO
     if(value.dining.tableId!==undefined&&!MFP_DINING_TABLE_IDS.includes(value.dining.tableId as typeof MFP_DINING_TABLE_IDS[number]))throw new Error('MFP_ORDER_READBACK_INVALID');
     if(value.dining.waitingId!==undefined)requiredText(value.dining.waitingId,'MFP_ORDER_READBACK_INVALID');
     if(value.dining.seatedAt!==undefined)instant(value.dining.seatedAt,'MFP_ORDER_READBACK_INVALID');
+  }
+  return deepFreeze(value);
+}
+
+export function validateMfpCanonicalOrdersReadModel(value:MfpCanonicalOrdersReadModel):MfpCanonicalOrdersReadModel{
+  if(value.schema!=='mfp.canonical-orders.list.v1')throw new Error('MFP_ORDER_LIST_READBACK_INVALID');
+  requiredText(value.storeId,'MFP_ORDER_LIST_READBACK_INVALID');
+  instant(value.readAt,'MFP_ORDER_LIST_READBACK_INVALID');
+  if(!Array.isArray(value.orders))throw new Error('MFP_ORDER_LIST_READBACK_INVALID');
+  const ids=new Set<string>();
+  for(const order of value.orders){
+    validateMfpCanonicalOrder(order);
+    if(ids.has(order.orderId))throw new Error('MFP_ORDER_LIST_READBACK_INVALID');
+    ids.add(order.orderId);
   }
   return deepFreeze(value);
 }
@@ -328,6 +396,7 @@ export type MfpOrderOperationOutcome=
 type OrderOperationSecurity=Pick<MfpSecurityPort,'submitFrontlineFormalCommand'>;
 export interface MfpOrderOperationsReadPort{
   readOrder(orderId:string):Promise<MfpCanonicalOrder|null>;
+  readOrders?():Promise<MfpCanonicalOrdersReadModel>;
   readOperations?():Promise<MfpOrderOperationsReadModel>;
 }
 
@@ -336,7 +405,7 @@ export interface MfpOrderOperationsReadPort{
 export function createMfpOrderOperationsReadAdapter(input:Readonly<{
   storeId:string;
   readOperations:()=>Promise<unknown>;
-}>):Required<MfpOrderOperationsReadPort>{
+}>):MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOperations'>>{
   const storeId=requiredText(input.storeId,'MFP_ORDER_OPERATION_STORE_ID_INVALID');
   const readOperations=async()=>{
     const raw=await input.readOperations();

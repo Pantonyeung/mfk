@@ -30,6 +30,10 @@ public final class FormalBusinessCommandContract {
     public static final String RESULT = "mfp.store-kernel.submission.result.v1";
     public static final String CHECKOUT_VALIDATION = "mfp.checkout.validation.request.v1";
     public static final String CHECKOUT_VALIDATION_RESULT = "mfp.checkout.validation.result.v1";
+    public static final String ORDER_LIST_READ = "mfp.store-kernel.orders.list.v1";
+    public static final String ORDER_LIST_RESULT = "mfp.store-kernel.orders.list.result.v1";
+    public static final String ORDER_READ = "mfp.store-kernel.order.read.v1";
+    public static final String ORDER_READ_RESULT = "mfp.store-kernel.order.read.result.v1";
     public static final String PRICING_DEPENDENCY_MISSING = "FORMAL_PRICING_AUTHORITY_DEPENDENCY_MISSING";
     public static final String TENDER_DEPENDENCY_MISSING = "FORMAL_TENDER_AUTHORITY_DEPENDENCY_MISSING";
 
@@ -38,6 +42,8 @@ public final class FormalBusinessCommandContract {
     private static final Set<String> COMMAND_FIELDS;
     private static final Set<String> READ_FIELDS;
     private static final Set<String> CHECKOUT_VALIDATION_FIELDS;
+    private static final Set<String> ORDER_LIST_READ_FIELDS;
+    private static final Set<String> ORDER_READ_FIELDS;
     private static final Map<String, String> COMMAND_DEPENDENCIES;
 
     static {
@@ -72,6 +78,20 @@ public final class FormalBusinessCommandContract {
         );
         CHECKOUT_VALIDATION_FIELDS = Collections.unmodifiableSet(checkoutValidationFields);
 
+        final Set<String> orderListReadFields = new LinkedHashSet<>();
+        Collections.addAll(orderListReadFields,
+            "protocolVersion", "type", "requestId", "storeId", "deviceId",
+            "staffSessionRef", "limit"
+        );
+        ORDER_LIST_READ_FIELDS = Collections.unmodifiableSet(orderListReadFields);
+
+        final Set<String> orderReadFields = new LinkedHashSet<>();
+        Collections.addAll(orderReadFields,
+            "protocolVersion", "type", "requestId", "storeId", "deviceId",
+            "staffSessionRef", "orderId"
+        );
+        ORDER_READ_FIELDS = Collections.unmodifiableSet(orderReadFields);
+
         final Map<String, String> commands = new LinkedHashMap<>();
         commands.put("CHECKOUT_PAYMENT_CONFIRM", PRICING_DEPENDENCY_MISSING);
         commands.put("ORDER_FULFILLMENT_SET", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
@@ -98,7 +118,11 @@ public final class FormalBusinessCommandContract {
     private FormalBusinessCommandContract() { }
 
     public static boolean isFormalType(String type) {
-        return COMMAND.equals(type) || SUBMISSION_READ.equals(type) || CHECKOUT_VALIDATION.equals(type);
+        return COMMAND.equals(type)
+            || SUBMISSION_READ.equals(type)
+            || CHECKOUT_VALIDATION.equals(type)
+            || ORDER_LIST_READ.equals(type)
+            || ORDER_READ.equals(type);
     }
 
     public static Set<String> commandTypes() {
@@ -151,6 +175,34 @@ public final class FormalBusinessCommandContract {
             requiredIdentifier(request, "deviceId", "FORMAL_SUBMISSION_READ_DEVICE_ID_INVALID"),
             requiredIdentifier(request, "staffSessionRef", "FORMAL_SUBMISSION_READ_STAFF_SESSION_INVALID"),
             requiredIdentifier(request, "submissionId", "FORMAL_SUBMISSION_READ_SUBMISSION_ID_INVALID")
+        );
+    }
+
+    public static OrderListReadRequest parseOrderListRead(String rawMessage) throws JSONException {
+        final JSONObject request = parseEnvelope(rawMessage);
+        requireExactFields(request, ORDER_LIST_READ_FIELDS, "FORMAL_ORDER_LIST_READ_FIELD_UNSUPPORTED");
+        requireProtocolAndType(request, ORDER_LIST_READ);
+        final long rawLimit = requiredLong(request, "limit", "FORMAL_ORDER_LIST_READ_LIMIT_INVALID");
+        if (rawLimit < 1 || rawLimit > 200) throw new IllegalArgumentException("FORMAL_ORDER_LIST_READ_LIMIT_INVALID");
+        return new OrderListReadRequest(
+            requiredIdentifier(request, "requestId", "FORMAL_ORDER_LIST_READ_REQUEST_ID_INVALID"),
+            requiredIdentifier(request, "storeId", "FORMAL_ORDER_LIST_READ_STORE_ID_INVALID"),
+            requiredIdentifier(request, "deviceId", "FORMAL_ORDER_LIST_READ_DEVICE_ID_INVALID"),
+            requiredIdentifier(request, "staffSessionRef", "FORMAL_ORDER_LIST_READ_STAFF_SESSION_INVALID"),
+            (int) rawLimit
+        );
+    }
+
+    public static OrderReadRequest parseOrderRead(String rawMessage) throws JSONException {
+        final JSONObject request = parseEnvelope(rawMessage);
+        requireExactFields(request, ORDER_READ_FIELDS, "FORMAL_ORDER_READ_FIELD_UNSUPPORTED");
+        requireProtocolAndType(request, ORDER_READ);
+        return new OrderReadRequest(
+            requiredIdentifier(request, "requestId", "FORMAL_ORDER_READ_REQUEST_ID_INVALID"),
+            requiredIdentifier(request, "storeId", "FORMAL_ORDER_READ_STORE_ID_INVALID"),
+            requiredIdentifier(request, "deviceId", "FORMAL_ORDER_READ_DEVICE_ID_INVALID"),
+            requiredIdentifier(request, "staffSessionRef", "FORMAL_ORDER_READ_STAFF_SESSION_INVALID"),
+            requiredIdentifier(request, "orderId", "FORMAL_ORDER_READ_ORDER_ID_INVALID")
         );
     }
 
@@ -358,6 +410,50 @@ public final class FormalBusinessCommandContract {
             this.deviceId = deviceId;
             this.staffSessionRef = staffSessionRef;
             this.submissionId = submissionId;
+        }
+    }
+
+    public static final class OrderListReadRequest {
+        public final String requestId;
+        public final String storeId;
+        public final String deviceId;
+        public final String staffSessionRef;
+        public final int limit;
+
+        OrderListReadRequest(
+            String requestId,
+            String storeId,
+            String deviceId,
+            String staffSessionRef,
+            int limit
+        ) {
+            this.requestId = requestId;
+            this.storeId = storeId;
+            this.deviceId = deviceId;
+            this.staffSessionRef = staffSessionRef;
+            this.limit = limit;
+        }
+    }
+
+    public static final class OrderReadRequest {
+        public final String requestId;
+        public final String storeId;
+        public final String deviceId;
+        public final String staffSessionRef;
+        public final String orderId;
+
+        OrderReadRequest(
+            String requestId,
+            String storeId,
+            String deviceId,
+            String staffSessionRef,
+            String orderId
+        ) {
+            this.requestId = requestId;
+            this.storeId = storeId;
+            this.deviceId = deviceId;
+            this.staffSessionRef = staffSessionRef;
+            this.orderId = orderId;
         }
     }
 
