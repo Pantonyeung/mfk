@@ -1,9 +1,6 @@
 import type {MfkCustomerOrderIntent,CustomerCloudCartLine} from '../../contracts/customer-cloud-v1.ts';
-import type {
-  MfpCustomerExternalIntent,
-  MfpExternalAdapterAction,
-  MfpExternalProviderBinding,
-} from './external-runtime.ts';
+import type {MfpCustomerExternalIntent,MfpExternalAdapterAction} from './external-domain.ts';
+import type {MfpExternalProviderBinding} from './external-runtime.ts';
 
 const ENDPOINT='https://admin.morefunos.com';
 const STORE_ID='MF01';
@@ -79,7 +76,7 @@ function externalIntent(intent:MfkCustomerOrderIntent):MfpCustomerExternalIntent
     kind:'CUSTOMER' as const,revision:intent.menuRevision,itemCount,status:'PENDING' as const,attentionCode:null,canonicalOrderId:null,
     productIds:Object.freeze([...productIds]),submissionId:intent.submissionId,idempotencyKey:intent.idempotencyKey,
     customerDisplayName:intent.checkout.name,phone:intent.checkout.phone,previewAmountMinor:previewReady?preview:null,
-    serviceMode:'TAKEAWAY' as const,paymentMethod:intent.checkout.paymentMethod,
+    serviceMode:'TAKEAWAY' as const,paymentMethod:intent.checkout.paymentMethod??'PAY_AT_STORE',
     paymentChannelId:intent.checkout.paymentChannelId??null,paymentEvidenceRef:intent.checkout.paymentEvidenceRef??null,
     evidenceReview:intent.checkout.paymentMethod==='ELECTRONIC'?'UNREVIEWED' as const:'NOT_REQUIRED' as const,
     createdAt:intent.createdAt,
