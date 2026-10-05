@@ -1,0 +1,4 @@
+ACTUAL_SOURCE_SHA c2ac2a82c911df7b3a4d604d600195d9efd75e29
+PASS v2admin actual complete Worker projection deep-copies/freezes grouped history without aliasing or repricing
+PASS v3admin actual complete Worker projection deep-copies/freezes grouped history without aliasing or repricing
+{"sha":"c2ac2a82c911df7b3a4d604d600195d9efd75e29","passed":2,"failed":0}

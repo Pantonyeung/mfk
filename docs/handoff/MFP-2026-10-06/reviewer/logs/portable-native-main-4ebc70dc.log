@@ -1,0 +1,14 @@
+ACTUAL_SOURCE_SHA 4ebc70dcc1f1bb74647440e5658d364611fe2c2e
+FAIL configured defaults and repeated child identity: java.lang.IllegalStateException: FORMAL_QUOTE_COMBO_COMPONENT_OPTIONS_UNSUPPORTED
+FAIL required without defaults: java.lang.AssertionError: FORMAL_QUOTE_OPTION_CARDINALITY != FORMAL_QUOTE_COMBO_COMPONENT_OPTIONS_UNSUPPORTED
+FAIL explicit empty overrides required default: java.lang.AssertionError: FORMAL_QUOTE_OPTION_CARDINALITY != FORMAL_QUOTE_INTENT_INVALID
+FAIL optional explicit empty does not reapply default: java.lang.IllegalStateException: FORMAL_QUOTE_INTENT_INVALID
+FAIL MULTI min/max exact boundary: java.lang.IllegalStateException: FORMAL_QUOTE_COMBO_COMPONENT_OPTIONS_UNSUPPORTED
+FAIL below child min: java.lang.AssertionError: FORMAL_QUOTE_OPTION_CARDINALITY != FORMAL_QUOTE_INTENT_INVALID
+FAIL above child max: java.lang.AssertionError: FORMAL_QUOTE_OPTION_CARDINALITY != FORMAL_QUOTE_INTENT_INVALID
+FAIL same product in distinct pools keeps separate overrides: java.lang.IllegalStateException: FORMAL_QUOTE_INTENT_INVALID
+FAIL combo takeaway +1 once without child standalone/service price: java.lang.IllegalStateException: FORMAL_QUOTE_COMBO_COMPONENT_OPTIONS_UNSUPPORTED
+FAIL resolved nested selections detach from caller: java.lang.IllegalStateException: FORMAL_QUOTE_INTENT_INVALID
+PASS plain combo regression
+PASS ordinary product default regression
+WORKER2 FUNCTIONAL ACCEPTANCE: 2 passed, 10 failed; pure resolver only

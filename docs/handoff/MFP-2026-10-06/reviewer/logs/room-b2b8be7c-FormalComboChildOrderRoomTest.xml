@@ -1,0 +1,4 @@
+<testsuite name="com.morefunos.smt.storekernel.FormalComboChildOrderRoomTest" tests="1" skipped="0" failures="0" errors="0" timestamp="2026-10-05T16:30:16.695Z" hostname="local-functional-review" time="5.044">
+  <properties />
+  <testcase name="freezesChildOptionsThroughFormalQuotePaymentCommitCatalogChangeAndRoomReopen" classname="com.morefunos.smt.storekernel.FormalComboChildOrderRoomTest" time="4.893" />
+  </testsuite>

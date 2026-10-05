@@ -1,0 +1,67 @@
+MFP 06:00 進度摘要
+供 2026-10-06 06:00 HKT 交付使用
+LOCAL FUNCTIONAL TEST / NOT DEPLOYED
+本機功能測試；本份摘要與截圖沒有宣稱這批版本已正式部署或已接通正式交易服務。
+
+Customer 套餐選項的組合版本已完成獨立本機 QA。主餐與加配即使是同一商品，仍各自保留選項；可選替代項、清空可選項、處理必選及數量，加價只計一次。MFP 套餐核心及菜單接入亦已有各自的限定範圍接受結果。Admin 圖片流程由另一位獨立審查者完成本機驗證，正式圖片服務接點仍未驗證。
+
+最新 Customer 組合版本：b4ae57a86d187bd58427ef6d09e487464da316b5
+來源基線：ce790390d7683180792f88f77fad2bc96e28b2d1
+結論：限定組合 source QA ACCEPT，未重現本次宣告功能的阻塞錯誤。
+
+這次獨立執行的結果，分開計數：
+• 34 項功能案例通過：子項選項、發布預設值及約束、資料契約、編輯／再訂購 helper、原提交回覆。
+• 未改動的 9 個獨立重現案例全部通過；原不通過記錄保留，沒有改測試預期。
+• 3 個 Chrome 案例通過：mobile、desktop 的實際選項操作及保存／歷史投影／重載，以及主項 SINGLE／MULTI 回歸。
+• V2／V3 Customer 型別檢查通過。
+以上包含重疊驗證，不能相加當成互不重複的總測試數；本份摘要沒有把作者的 build 結果列作本次獨立執行。
+
+已重現再修復的問題：
+1. 編輯保存的套餐會重複計主項加價，測試單價由 HK$34.40 變成 HK$35.40；修復後為 HK$34.40。
+2. 再訂購 helper 丟掉加配的獨立選擇及明確清空，改套目前預設值；修復後保留主項 A、加配 B 及各自清空值。
+3. 同一餐牌下再訂購錯誤報價 HK$35.80 並出現價格變動提示；修復後為 HK$34.40，錯誤提示為 0。
+另修復主項 SINGLE 在發布 max=2 時可同時選兩項的控制問題：現在選新項會替換舊項，MULTI 仍保留兩項，不更改餐牌政策。
+上述金額與商品均為本機測試資料，不是正式門店報價。
+
+最新 Customer 實際本機流程：
+發布餐牌資料 → V3 選主餐及加配選項 → 保存購物籃 → 訂單意向資料解析 → 兩個實際 Admin 歷史投影 → 既有再訂購 helper → 同一本機保存流程 → V3 重載。
+測試主餐 NORMAL、加配 ALT，兩個可選組均明確清空；每份 HK$51.75、數量 2，總數 HK$103.50。改預設值後仍保留原選擇，沒有重複加價或錯誤價格提示。兩個 mobile／desktop 流程均沒有 HTTP POST 或真實交易。
+注意：Jar 現在沒有編輯餐點或再訂購按鈕；上述 helper 階段是程式邊界驗證，不代表使用者已可從 Jar 操作該入口。Jar 亦未顯示子項選項名稱，資料保留與重載已驗證。
+
+其他已審查的進度：
+
+套餐核心 PR664：b2b8be7c23998838f64bba221508cc79a71959d0，限定 ACCEPT。
+既有獨立證據為 Java 12 個自編案例、resolver 89 個斷言、V3 75 個測試、指定 transport 1 個、實際 Room 持久化 1 個、歷史 producer 12 個及 TypeScript。原生測試訂單在選項設定移除、價格改動及重開測試資料庫後，仍保留原本金額、子項選項及歷史。
+
+MFP 菜單接入 PR667：57532e57997de6c3e00764b5a94fe98d7d6f8487，限定 ACCEPT；直接基線為 PR664。
+既有獨立證據為 27 個功能測試、10 個指定購物籃／服務方式案例、2 個 Pad／Mobile Chrome 模擬流程及 TypeScript。Pad 可保存草稿，收到新發布後取回並重新確認，保留選項／數量後修改；讀取失敗保留上次有效菜單及草稿。Mobile 一般商品預設選項及金額亦已操作驗證。這些是先前精確版本的結果，本次沒有重跑或改稱為最新 Customer 的原生驗證。
+
+Admin 圖片 PR666 最終來源：14e3be81bc39c77b5520b49ed476fa852497d86e。
+另一位獨立審查者在產品來源 7a3abc13ba341e38e4c2da7a09ee9bf3d9800721 完成 44 項功能驗證並給限定 ACCEPT；最終版本的九個產品／測試檔與該來源一致，本份摘要沒有重新執行這些測試。本機流程驗證圖片上傳、讀回、產品草稿保存、測試發布後重開，以及失敗／重試／取消。
+最終版本四個相關 GitHub Actions 成功，但另有 external mfk-owner build 失敗，原因及生產影響 UNKNOWN，不能稱整體 CI 全綠。正式商品圖片儲存接點／live upload 未驗證；獨立 Keeta 圖片是否被平台採用亦未驗證。
+
+仍未取得的驗證及目前缺口：
+• 這些是各自精確 source 版本的結果；Customer 內部已組合驗證，Admin／MFP／Customer 的正式跨端部署尚未驗證。
+• 正式 Customer → Store Kernel admission 仍未接通；沒有完整公開下單、付款、正式訂單歷史或正式 Web 交易 host 的驗收。
+• 預設 MFP live catalog caller、正式發布讀取／事件接入及 no-APK Web host 仍需接通或驗證。
+• Memory LKG 不代表離線整頁重載可恢復菜單；庫存／產能、實體裝置 kill／reboot、實體列印及非 WALK_IN 流程尚未驗證。
+• Admin 圖片正式服務接點及外部 build 失敗仍待處理；不宣稱生產影響為零。
+
+本次獨立審查與這份進度交付沒有發起合併、部署、OTA、憑證／安全設定變更或真實交易。限定 source 接受不替代正式接通及部署後驗收。
+
+四張畫面證據：LOCAL FUNCTIONAL TEST / NOT DEPLOYED
+全部為隔離本機模擬資料畫面，檔名及圖說均有本機／未部署標示；原始截圖像素保留。
+
+01 LOCAL_FUNCTIONAL_TEST_NOT_DEPLOYED_Customer_combo_child_options.png
+最新組合 Customer 子項選擇、可選項清空及數量 2 的 HK$103.50 試算；Published Rice 為測試資料。
+
+02 LOCAL_FUNCTIONAL_TEST_NOT_DEPLOYED_Customer_helper_reload_jar.png
+實際歷史投影及再訂購 helper 後保存／重載的 Jar：數量 2、HK$103.50；不是從 Jar 按再訂購按鈕，該入口尚不存在。
+
+03 LOCAL_FUNCTIONAL_TEST_NOT_DEPLOYED_MFP_Pad_publication_and_LKG.png
+MFP Pad 新發布後的草稿，以及保留上次菜單／更新失敗狀態；Review Meal、Review Drink 及 Reviewer Fixture 為測試資料。
+
+04 LOCAL_FUNCTIONAL_TEST_NOT_DEPLOYED_MFP_Mobile_default_option_cart.png
+MFP Mobile 一般商品預設選項及購物籃；Review Drink、HK$95.00 為測試資料。
+
+ZIP 只包含本報告 TXT 及上述四張本機截圖，沒有程式碼、manifest、內部交接文件或工具記錄。
