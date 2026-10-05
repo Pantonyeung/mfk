@@ -1,0 +1,14 @@
+
+> mfk-v2-customer@0.1.0 build
+> tsc -b && vite build
+
+vite v8.1.5 building client environment for production...
+
+transforming...??44 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.69 kB ??gzip:   0.41 kB
+dist/assets/index-BiR--4A4.css  158.99 kB ??gzip:  29.75 kB
+dist/assets/index-D7rdf6Q8.js   375.71 kB ??gzip: 109.22 kB ??map: 1,374.62 kB
+
+??built in 174ms

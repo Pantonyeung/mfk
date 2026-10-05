@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: grouped main options charge once; legacy addon-only flat options retain the old amount
+ok 1 - grouped main options charge once; legacy addon-only flat options retain the old amount
+  ---
+  duration_ms: 4.5283
+  type: 'test'
+  ...
+# Subtest: editing restored main options updates their grouped intent without replacing addon choices
+ok 2 - editing restored main options updates their grouped intent without replacing addon choices
+  ---
+  duration_ms: 1.1145
+  type: 'test'
+  ...
+# Subtest: reorder preserves full child tuples and explicit clears after configured defaults change
+ok 3 - reorder preserves full child tuples and explicit clears after configured defaults change
+  ---
+  duration_ms: 1.4892
+  type: 'test'
+  ...
+# Subtest: ordinary grouped reorder and edit restoration retain optional clears rather than new defaults
+ok 4 - ordinary grouped reorder and edit restoration retain optional clears rather than new defaults
+  ---
+  duration_ms: 0.3958
+  type: 'test'
+  ...
+# Subtest: an ordinary explicit clear also removes stale flat display selections
+ok 5 - an ordinary explicit clear also removes stale flat display selections
+  ---
+  duration_ms: 0.275
+  type: 'test'
+  ...
+# Subtest: whole-child empty groups apply defaults while an explicit per-set empty overrides them
+ok 6 - whole-child empty groups apply defaults while an explicit per-set empty overrides them
+  ---
+  duration_ms: 0.3686
+  type: 'test'
+  ...
+# Subtest: unavailable child option and changed product binding require repair without inventing a price
+ok 7 - unavailable child option and changed product binding require repair without inventing a price
+  ---
+  duration_ms: 0.5123
+  type: 'test'
+  ...
+# Subtest: a genuine published price change still creates a reorder confirmation issue
+ok 8 - a genuine published price change still creates a reorder confirmation issue
+  ---
+  duration_ms: 0.3827
+  type: 'test'
+  ...
+# Subtest: legacy reorder preserves absent grouped fields and the original flat price
+ok 9 - legacy reorder preserves absent grouped fields and the original flat price
+  ---
+  duration_ms: 0.332
+  type: 'test'
+  ...
+# Subtest: actual V2 product sheet previews grouped edit totals and changed main options once
+ok 10 - actual V2 product sheet previews grouped edit totals and changed main options once
+  ---
+  duration_ms: 32.7341
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 473.2515

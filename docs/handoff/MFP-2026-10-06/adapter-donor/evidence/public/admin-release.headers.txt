@@ -1,0 +1,6 @@
+HTTP/1.1 200 OK
+Date: Mon, 05 Oct 2026 16:48:52 GMT
+Content-Type: application/json
+Content-Length: 212
+Cache-Control: no-store, no-cache, must-revalidate, max-age=0
+ETag: "d0702550a5dc5683a1cb6694d488a58a"

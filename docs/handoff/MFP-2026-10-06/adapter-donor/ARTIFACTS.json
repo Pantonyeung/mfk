@@ -1,0 +1,182 @@
+{
+  "repository": "Pantonyeung/mfk",
+  "handoff_branch": "work/worker3-adapter-donor-handoff-20261006",
+  "source_commits": [
+    "1d1fd2b2d6f789299cd096c799c5be89ef270026",
+    "b15644c922194c2f0284ad251d804ede71e8a763"
+  ],
+  "inventory_excludes_itself": true,
+  "artifact_count_without_inventory": 34,
+  "artifacts": [
+    {
+      "path": ".gitattributes",
+      "bytes": 8,
+      "sha256": "705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da"
+    },
+    {
+      "path": "evidence/functional/worker3-customer-donor-after.txt",
+      "bytes": 1236,
+      "sha256": "cbae83079880b0027905c67c0c463513593d8406d581173c34e3425af5768d8f"
+    },
+    {
+      "path": "evidence/functional/worker3-customer-donor-baseline.txt",
+      "bytes": 1844,
+      "sha256": "8e6403a1f1fa0f4b57e4b9dffd53f75d443b9f433d9642c5e8c4af9a46ee820b"
+    },
+    {
+      "path": "evidence/functional/worker3-customer-donor-functional.txt",
+      "bytes": 2482,
+      "sha256": "3cb60dd6160e87d6c6879c6ff43f45acb3bc9877bf2f8a56e651ffd7bc81bee4"
+    },
+    {
+      "path": "evidence/functional/worker3-customer-donor-v2-build.txt",
+      "bytes": 415,
+      "sha256": "e2ab4944c585d5f1861f6dbe2395b15416110aff8f19e4cd1335a8b055eac207"
+    },
+    {
+      "path": "evidence/functional/worker3-customer-donor-v3-build.txt",
+      "bytes": 642,
+      "sha256": "53688af8d2d5578108d31100a059ab84a02277e1022d9dcac81127946d6ac9ae"
+    },
+    {
+      "path": "evidence/functional/worker3-customer-donor-v3-typecheck.txt",
+      "bytes": 50,
+      "sha256": "002e14b83766a7ae219275452fab05add4b49aee4f8c2b54f692553444250c27"
+    },
+    {
+      "path": "evidence/github-source-push-checks.json",
+      "bytes": 685,
+      "sha256": "4c3cbd35362ff0f848a0eb002534654c568d0d621aa521579e2d5f56d4473891"
+    },
+    {
+      "path": "evidence/public/admin-health.headers.txt",
+      "bytes": 141,
+      "sha256": "ca4c5c747703d553f0d8d79fd2f0051c42361d57faa9a4dcb14931667889988c"
+    },
+    {
+      "path": "evidence/public/admin-health.json",
+      "bytes": 88,
+      "sha256": "d03222b160f5767045b82323da204e76b145c86efae51ab3e7e1f2f1524aaee4"
+    },
+    {
+      "path": "evidence/public/admin-release.headers.txt",
+      "bytes": 206,
+      "sha256": "42f4916293387b6ba4dc4d9982e0704b3bb38b388a57ef536f5cc508fc0741b4"
+    },
+    {
+      "path": "evidence/public/admin-release.json",
+      "bytes": 212,
+      "sha256": "283ec227cf5e1c543bafa06477f71882ddc004120e21c963bb7baa57fad7e0b5"
+    },
+    {
+      "path": "evidence/public/capture-inventory.json",
+      "bytes": 5657,
+      "sha256": "baefc26b029125c6280e6087e2f5c25e5ca3c158047c5bff391da61dd79f903c"
+    },
+    {
+      "path": "evidence/public/mfp-v3-acceptance-identity.headers.txt",
+      "bytes": 161,
+      "sha256": "d87972c2f2b7b06c09d6925698e1d1830ccaa0be81fe85596d08d4e02d32aefb"
+    },
+    {
+      "path": "evidence/public/mfp-v3-acceptance-identity.json",
+      "bytes": 139,
+      "sha256": "a2a0fec67e70e636e68c3436fcb79c59604cba673081906d78b136731ccadfc0"
+    },
+    {
+      "path": "evidence/public/order-build-identity.headers.txt",
+      "bytes": 176,
+      "sha256": "efcd70c8216cd4ba70cf4c83ff156e9e730ebf8dfc309466d08b5994914ada25"
+    },
+    {
+      "path": "evidence/public/order-build-identity.json",
+      "bytes": 329,
+      "sha256": "d47c272070e85da88e1a690992cd553706c042321aaa2ed146759b7c27f2ac6b"
+    },
+    {
+      "path": "evidence/public/owner-public-health.headers.txt",
+      "bytes": 141,
+      "sha256": "2b2dd233e4cef8776e416053f4d527a841b5993879f3d3e91c15620aada8fb76"
+    },
+    {
+      "path": "evidence/public/owner-public-health.json",
+      "bytes": 83,
+      "sha256": "c13053aca110a91cd3a1c94a5b8782de1ff3371187b89092647a7f9dfc119a54"
+    },
+    {
+      "path": "evidence/public/public-pos-desktop.png",
+      "bytes": 94495,
+      "sha256": "e49f17de4fee722e28da8152c3069c624faa78b68962b5f34fda0d5810ed0aee"
+    },
+    {
+      "path": "evidence/public/smt-public-build.headers.txt",
+      "bytes": 122,
+      "sha256": "5322fa5bc44cf8cd4f1606fc6cd5b8e31dd1f4071260e3e1e34c31126aa48ba4"
+    },
+    {
+      "path": "evidence/public/smt-public-build.json",
+      "bytes": 207,
+      "sha256": "af6994f9c338378adcd7974e9b0e4c8335b02c98a87049dfc0d36fb24085aad2"
+    },
+    {
+      "path": "evidence/worker2-pr668-functional.mjs",
+      "bytes": 9918,
+      "sha256": "4ccae8e745c41fe99da0972e735a337bbc68933b148b559670fc2254c1768c36"
+    },
+    {
+      "path": "evidence/worker3-product-media-flow.test.tsx",
+      "bytes": 9805,
+      "sha256": "74d53c1e6a0d063d7e8d86523fe5225d2b63f03ee345b5514c9a95adf1f92a10"
+    },
+    {
+      "path": "patches/0001-Add-published-Admin-catalog-adapter-for-MFP-Web-wiri.patch",
+      "bytes": 32222,
+      "sha256": "eef72c2803fce8fe607e3cc837ad905392708e93bfcda3800ab69dba6f8c5ca3"
+    },
+    {
+      "path": "patches/0001-Preserve-grouped-Customer-options-in-donor-edits-and.patch",
+      "bytes": 23916,
+      "sha256": "b91fb39aee50c51f210454af65fed22de58598e226d6912c044b4ba755b5d36e"
+    },
+    {
+      "path": "README.md",
+      "bytes": 6011,
+      "sha256": "2664f3ee17d475130ce5fdb9b308c92e8aee1938d416bf6ce15bf17e6344ae80"
+    },
+    {
+      "path": "reports/worker3-customer-donor-repair.md",
+      "bytes": 4556,
+      "sha256": "8c0cc520f41c08a520bab3b6229e6485bd1625769082e1a5ff6e1c37e6946e7e"
+    },
+    {
+      "path": "reports/worker3-pos-ui-visual-notes.md",
+      "bytes": 4092,
+      "sha256": "e2e21bca53f1e3a4c0774dd5cd99948dd2d7d2a1873942fd52f50a05a47fe6fb"
+    },
+    {
+      "path": "reports/worker3-public-release-inventory.md",
+      "bytes": 8418,
+      "sha256": "5fb36d9a828d2603e3bf74ad817fae99f1921f2791199115a7261ff8a70bb4ad"
+    },
+    {
+      "path": "reports/worker3-web-mfp-readonly-audit.md",
+      "bytes": 17504,
+      "sha256": "1e37c9a80e78baf776b936fc73d2c74affdb8fe580a4133f0a084c55ae4c591c"
+    },
+    {
+      "path": "reports/worker3-worker4-packaging-review-14e3be81.md",
+      "bytes": 6119,
+      "sha256": "7d5d58c87267b10a05f3f45632f19f4519b795214993561dee99e6015427f1fc"
+    },
+    {
+      "path": "reports/worker3-worker4-product-media-review.md",
+      "bytes": 6850,
+      "sha256": "abada35e3b11ca4b67faa8dbf7f45ebcc7d5a296200d895364b069b2caf97305"
+    },
+    {
+      "path": "SANITIZATION.md",
+      "bytes": 1118,
+      "sha256": "acdf550ba726651d1377d9286599c220f037d6579be7f97b56a33143c1f081fa"
+    }
+  ]
+}

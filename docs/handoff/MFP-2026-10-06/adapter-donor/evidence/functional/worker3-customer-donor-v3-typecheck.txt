@@ -1,0 +1,3 @@
+
+> mfk-customer-v3@0.0.1 typecheck
+> tsc --noEmit

@@ -1,0 +1,398 @@
+From b15644c922194c2f0284ad251d804ede71e8a763 Mon Sep 17 00:00:00 2001
+From: Pantonyeung <yeungyi88@gmail.com>
+Date: Tue, 6 Oct 2026 02:17:22 +0800
+Subject: [PATCH] Preserve grouped Customer options in donor edits and reorder
+
+---
+ v2customer/src/App.tsx                        |  16 +-
+ .../src/components/product-sheet-ui3.tsx      |   5 +-
+ v2customer/src/reorder.ts                     |  24 ++-
+ v2customer/src/selection.ts                   |  13 +-
+ .../test/customer-donor-options.test.mjs      | 195 ++++++++++++++++++
+ 5 files changed, 234 insertions(+), 19 deletions(-)
+ create mode 100644 v2customer/test/customer-donor-options.test.mjs
+
+diff --git a/v2customer/src/App.tsx b/v2customer/src/App.tsx
+index 958248a..80c091e 100644
+--- a/v2customer/src/App.tsx
++++ b/v2customer/src/App.tsx
+@@ -4,7 +4,7 @@ import {resolveCustomerRuntimePort} from './runtime';
+ import {buildCustomerRecommendations} from './recommendation';
+ import {publishedCartRepairs,quotePublishedCart,repairPublishedCartLine} from './local-quote';
+ import {buildWhatsAppFallbackUrl} from './whatsapp-fallback';
+-import {customerComboPublishedUnitMinor,customerStandalonePublishedUnitMinor,restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,toggleCustomerComboSelection,toggleCustomerSelection,validateCustomerComboSelection,validateCustomerSelections,type CustomerComboSelectionState,type CustomerSelectionState} from './selection';
++import {configuredCustomerSelections,groupedCustomerOptions,restoreCustomerOptionSelectionState,customerComboPublishedUnitMinor,customerStandalonePublishedUnitMinor,restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,toggleCustomerComboSelection,toggleCustomerSelection,validateCustomerComboSelection,validateCustomerSelections,type CustomerComboSelectionState,type CustomerSelectionState} from './selection';
+ import {BottomNavigation,StatusBanner,type ActionState,type ProductOriginRect} from './ui/primitives';
+ import {CartView,MemberView,type MenuLayout} from './components/customer-views';
+ import {CheckoutUi4View,type CustomerUi4CheckoutStep} from './components/customer-checkout-ui4';
+@@ -350,7 +350,12 @@ export function App(){
+     }
+     setSelectedProduct(product);
+     setSelectedProductOrigin(origin);
+-    setSelections(restored);
++    const mainPoolId=menu?.combos?.find(combo=>combo.comboId===line?.combo?.comboId)?.mainPoolId;
++    const mainOptions=line?.combo?.selections.find(row=>row.poolId===mainPoolId)?.optionSelections;
++    const groupedOptions=mainOptions??(!line?.combo?line?.optionSelections:undefined);
++    setSelections(groupedOptions!==undefined
++      ?configuredCustomerSelections(product,restoreCustomerOptionSelectionState(groupedOptions))
++      :restored);
+     setSelectedComboEnabled(Boolean(line?.combo));
+     setSelectedComboSelections(restoreCustomerComboSelectionState(line?.combo));
+     setSelectedVariationId(line?.selectedVariationId??null);
+@@ -371,12 +376,14 @@ export function App(){
+     }
+ 
+     const ordinarySelections=selectedCustomerOptions(selectedProduct,selections);
++    const mainPoolId=menu?.combos?.find(combo=>combo.comboId===selectedProduct.comboId)?.mainPoolId;
++    const groupedCombo=selectedComboSelections.some(row=>row.optionSelections!==undefined||row.poolId===mainPoolId);
+     const comboIntent=selectedComboEnabled
+-      ?selectedCustomerComboIntent(selectedProduct,menu,selectedComboSelections)
++      ?selectedCustomerComboIntent(selectedProduct,menu,selectedComboSelections,groupedCombo?selections:undefined)
+       :null;
+     if(selectedComboEnabled&&!comboIntent){setNotice('套餐資料待同步，暫時未能加入套餐。');return}
+ 
+-    const comboUnitMinor=comboIntent?customerComboPublishedUnitMinor(comboIntent,ordinarySelections):null;
++    const comboUnitMinor=comboIntent?customerComboPublishedUnitMinor(comboIntent,ordinarySelections,mainPoolId):null;
+     if(comboIntent&&comboUnitMinor===null){setNotice('套餐價格資料待同步，請稍後再試。');return}
+ 
+     const standaloneUnitMinor=!comboIntent
+@@ -395,6 +402,7 @@ export function App(){
+       ...(variation?{selectedVariationId:variation.variationId,selectedVariationName:variation.name}:{}),
+       selections:ordinarySelections,
+       ...(comboIntent?{combo:comboIntent}:{}),
++      ...(existing?.optionSelections!==undefined?{optionSelections:comboIntent?Object.freeze([]):groupedCustomerOptions(selectedProduct,selections)}:{}),
+       createdAt:existing?.createdAt??nowIso(),
+       ...(selectedNote.trim()?{note:selectedNote.trim()}:{}),
+       ...(publishedUnitPriceMinor!==null&&Number.isSafeInteger(publishedUnitPriceMinor)?{publishedUnitPriceMinor}:{}),
+diff --git a/v2customer/src/components/product-sheet-ui3.tsx b/v2customer/src/components/product-sheet-ui3.tsx
+index 3853400..03dfa7b 100644
+--- a/v2customer/src/components/product-sheet-ui3.tsx
++++ b/v2customer/src/components/product-sheet-ui3.tsx
+@@ -87,8 +87,9 @@ export function ProductSheet({
+ 
+   const ordinarySelections=selectedCustomerOptions(product,selections);
+   const ordinaryPriceFactsReady=ordinarySelections.every(selection=>selection.publishedAdjustmentMinor!==undefined&&Number.isSafeInteger(Number(selection.publishedAdjustmentMinor)));
+-  const comboIntent=comboEnabled?selectedCustomerComboIntent(product,menu,comboSelections):null;
+-  const comboUnitMinor=comboIntent&&ordinaryPriceFactsReady?customerComboPublishedUnitMinor(comboIntent,ordinarySelections):null;
++  const groupedCombo=comboSelections.some(row=>row.optionSelections!==undefined||row.poolId===combo?.mainPoolId);
++  const comboIntent=comboEnabled?selectedCustomerComboIntent(product,menu,comboSelections,groupedCombo?selections:undefined):null;
++  const comboUnitMinor=comboIntent&&ordinaryPriceFactsReady?customerComboPublishedUnitMinor(comboIntent,ordinarySelections,combo?.mainPoolId):null;
+   const standaloneUnitMinor=!comboEnabled&&ordinaryPriceFactsReady
+     ?customerStandalonePublishedUnitMinor(product,ordinarySelections)
+     :null;
+diff --git a/v2customer/src/reorder.ts b/v2customer/src/reorder.ts
+index 446526e..7d159d8 100644
+--- a/v2customer/src/reorder.ts
++++ b/v2customer/src/reorder.ts
+@@ -1,11 +1,12 @@
+ import {
+   customerComboPublishedUnitMinor,
+   customerStandalonePublishedUnitMinor,
++  configuredCustomerOptionFacts,
++  restoreCustomerComboSelectionState,
+   selectedCustomerComboIntent,
+   selectedCustomerOptions,
+   validateCustomerComboSelection,
+   validateCustomerSelections,
+-  type CustomerComboDraftSelection,
+ } from './selection';
+ import type {
+   CustomerCartLine,
+@@ -39,6 +40,14 @@ const currentOrdinarySelections=(
+   }
+   const state:Record<string,readonly string[]>={};
+   const missing:string[]=[];
++  const mainPoolId=menu.combos?.find(combo=>combo.comboId===line.combo?.comboId)?.mainPoolId;
++  const main=line.combo?.selections.find(selection=>selection.poolId===mainPoolId);
++  const supplied=main?.optionSelections??(!line.combo?line.optionSelections:undefined);
++  if(supplied!==undefined){
++    const facts=configuredCustomerOptionFacts(product,supplied);
++    if(facts)return {product,state:facts.state,missing,optionSelections:line.combo?Object.freeze([]):facts.optionSelections};
++    return {product,state:Object.freeze(state),missing:['目前選項已更新，請重新確認。'],optionSelections:line.optionSelections};
++  }
+   for(const old of line.selections){
+     const group=product.optionGroups.find(item=>item.optionGroupId===old.optionGroupId);
+     const option=group?.options.find(item=>item.optionId===old.optionId&&item.available);
+@@ -93,13 +102,7 @@ export function buildCurrentReorderCart(
+       if(!product||product.comboId!==oldLine.combo.comboId){
+         lineIssues.push('舊套餐綁定已更新');
+       }else{
+-        const comboState:CustomerComboDraftSelection[]=oldLine.combo.selections.map(selection=>Object.freeze({
+-          poolId:selection.poolId,
+-          groupId:selection.groupId,
+-          subPoolId:selection.subPoolId,
+-          choiceId:selection.choiceId,
+-        }));
+-        const frozenComboState=Object.freeze(comboState);
++        const frozenComboState=restoreCustomerComboSelectionState(oldLine.combo);
+         const validation=validateCustomerComboSelection(product,menu,frozenComboState);
+         if(!validation.ok){
+           lineIssues.push(...validation.issues);
+@@ -113,7 +116,7 @@ export function buildCurrentReorderCart(
+     let currentUnitMinor:number|null=null;
+     if(product&&product.available&&lineIssues.length===0){
+       currentUnitMinor=combo
+-        ?customerComboPublishedUnitMinor(combo,selections)
++        ?customerComboPublishedUnitMinor(combo,selections,menu.combos?.find(item=>item.comboId===combo.comboId)?.mainPoolId)
+         :customerStandalonePublishedUnitMinor(product,selections);
+       if(currentUnitMinor===null)lineIssues.push('目前價格資料未完整');
+     }else if(product&&!product.available){
+@@ -146,7 +149,7 @@ export function buildCurrentReorderCart(
+         :oldLine.selectedVariationId
+           ?{selectedVariationId:oldLine.selectedVariationId,selectedVariationName:oldLine.selectedVariationName}
+           :{}),
+-      selections:selections.length
++      selections:ordinary.optionSelections!==undefined||selections.length
+         ?selections
+         :Object.freeze(oldLine.selections.map(selection=>Object.freeze({
+           optionGroupId:selection.optionGroupId,
+@@ -154,6 +157,7 @@ export function buildCurrentReorderCart(
+           optionName:selection.optionName,
+         }))),
+       ...(combo?{combo}:{}),
++      ...(ordinary.optionSelections!==undefined?{optionSelections:ordinary.optionSelections}:{}),
+       createdAt:now(),
+       ...(oldLine.note?{note:oldLine.note}:{}),
+       ...(attention?{attention}:{}),
+diff --git a/v2customer/src/selection.ts b/v2customer/src/selection.ts
+index 52ad266..bc7ffce 100644
+--- a/v2customer/src/selection.ts
++++ b/v2customer/src/selection.ts
+@@ -300,7 +300,9 @@ export function selectedCustomerComboIntent(
+         let optionSelections:readonly CustomerConfiguredOptionSelection[]|undefined;
+         if(choice.choiceType==='PRODUCT'){
+           const child=menu.products.find(row=>row.productId===choice.productId&&row.available);if(!child)return null;
+-          const supplied=draft?.optionSelections??(main&&mainOptions!==undefined?groupedCustomerOptions(product,configuredCustomerSelections(product,mainOptions)):undefined);
++          const supplied=main&&mainOptions!==undefined
++            ?groupedCustomerOptions(product,configuredCustomerSelections(product,mainOptions))
++            :draft?.optionSelections;
+           const facts=configuredCustomerOptionFacts(child,supplied);if(!facts)return null;
+           optionSelections=facts.optionSelections;adjustment+=facts.adjustmentMinor;
+         }else if(draft?.optionSelections!==undefined){
+@@ -357,7 +359,7 @@ export function selectedCustomerComboIntent(
+ }
+ 
+ export function restoreCustomerComboSelectionState(
+-  intent:CustomerCartComboIntent|undefined,
++  intent:{readonly selections:CustomerComboSelectionState}|undefined,
+ ):CustomerComboSelectionState{
+   if(!intent)return Object.freeze([]);
+   return Object.freeze(intent.selections.map(selection=>Object.freeze({
+@@ -399,7 +401,12 @@ export function customerComboPublishedUnitMinor(
+     if(!Number.isSafeInteger(adjustment))return null;
+     unitMinor+=adjustment;
+   }
+-  for(const selection of mainPoolId&&intent.selections.some(row=>row.poolId===mainPoolId)?[]:ordinarySelections){
++  // The grouped builder includes the main child and its option adjustments.
++  // Legacy addon-only intents omit grouped fields and still use flat main options.
++  const includesMainOptions=mainPoolId!==undefined
++    ?intent.selections.some(row=>row.poolId===mainPoolId)
++    :intent.selections.some(row=>row.optionSelections!==undefined);
++  for(const selection of includesMainOptions?[]:ordinarySelections){
+     if(selection.publishedAdjustmentMinor===undefined)return null;
+     const adjustment=Number(selection.publishedAdjustmentMinor);
+     if(!Number.isSafeInteger(adjustment))return null;
+diff --git a/v2customer/test/customer-donor-options.test.mjs b/v2customer/test/customer-donor-options.test.mjs
+new file mode 100644
+index 0000000..e30510b
+--- /dev/null
++++ b/v2customer/test/customer-donor-options.test.mjs
+@@ -0,0 +1,195 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++import {registerHooks} from 'node:module';
++import ts from 'typescript';
++import React from 'react';
++import {renderToStaticMarkup} from 'react-dom/server';
++
++// Execute the actual TypeScript consumers, including the JSX price preview.
++registerHooks({
++  resolve(specifier,context,next){
++    try{return next(specifier,context);}catch(error){
++      if(specifier.startsWith('.')&&!/\.[a-z]+$/i.test(specifier)){
++        try{return next(specifier+'.ts',context);}catch{return next(specifier+'.tsx',context);}
++      }
++      throw error;
++    }
++  },
++  load(url,context,next){
++    if(url.endsWith('.tsx'))return {format:'module',shortCircuit:true,source:ts.transpileModule(readFileSync(new URL(url),'utf8'),{
++      compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022},
++    }).outputText};
++    return next(url,context);
++  },
++});
++
++const {publishedCartLine}=await import('../../v3customer/src/customer-model.ts');
++const {quotePublishedCart,publishedCartRepairs}=await import('../src/local-quote.ts');
++const {buildCurrentReorderCart}=await import('../src/reorder.ts');
++const {restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,
++  customerComboPublishedUnitMinor,configuredCustomerSelections,restoreCustomerOptionSelectionState}=await import('../src/selection.ts');
++const {customerReorderIntentFromCart}=await import('../../contracts/customer-cloud-v1.ts');
++const {ProductSheet}=await import('../src/components/product-sheet-ui3.tsx');
++
++const grouped=(size,milk=[])=>[
++  {optionSetId:'SIZE',optionIds:size},
++  {optionSetId:'MILK',optionIds:milk},
++];
++function menuFixture(){
++  return {revision:'9',observedAt:'2026-10-05T18:00:00.000Z',categories:[],products:[{
++    productId:'COFFEE',categoryId:'DRINK',name:'Coffee',description:'',available:true,
++    publishedUnitPriceMinor:9000,comboId:'DUO',optionGroups:[
++      {optionGroupId:'SIZE',name:'Size',selection:'SINGLE',required:true,minSelections:1,maxSelections:1,defaultOptionIds:['A'],options:[
++        {optionId:'A',name:'Regular',available:true,publishedAdjustmentMinor:100},
++        {optionId:'B',name:'Large',available:true,publishedAdjustmentMinor:200},
++      ]},
++      {optionGroupId:'MILK',name:'Milk',selection:'MULTI',required:false,minSelections:0,maxSelections:2,defaultOptionIds:['M'],options:[
++        {optionId:'M',name:'Milk',available:true,publishedAdjustmentMinor:70},
++        {optionId:'O',name:'Oat',available:true,publishedAdjustmentMinor:110},
++      ]},
++    ],
++  }],combos:[{comboId:'DUO',name:'Duo',publishedBasePriceMinor:3000,mainPoolId:'MAIN',addonPoolIds:['ADDON']}],
++  comboPools:[['MAIN','MAIN_COURSE',20,30],['ADDON','ADDON',40,50]].map(([poolId,kind,band,choice])=>({
++    poolId,kind,name:poolId,addonKind:'SNACK',groups:[{groupId:'G',name:poolId,required:true,minSelections:1,maxSelections:1,
++      subPools:[{subPoolId:'B',name:'Band',publishedAdjustmentMinor:band,choices:[{
++        choiceId:'C',choiceType:'PRODUCT',productId:'COFFEE',label:'Coffee',available:true,publishedAdjustmentMinor:choice,
++      }]}],
++    }],
++  }))};
++}
++const addon=options=>({poolId:'ADDON',groupId:'G',subPoolId:'B',choiceId:'C',
++  ...(options!==undefined?{optionSelections:options}:{})});
++function comboLine(menu=menuFixture()){
++  return publishedCartLine(menu.products[0],menu,{SIZE:['A'],MILK:[]},[addon(grouped(['B']))],true,2,'Saved note');
++}
++const history=(line,price=line.publishedUnitPriceMinor)=>({
++  reorderIntent:customerReorderIntentFromCart([line]),
++  reorderPriceFacts:[{intentIndex:0,historicalPublishedUnitMinor:price}],
++});
++const reorder=(order,menu)=>buildCurrentReorderCart(order,menu,()=> 'NEW-LINE',()=> '2026-10-06T01:00:00.000Z');
++
++test('grouped main options charge once; legacy addon-only flat options retain the old amount',()=>{
++  const menu=menuFixture(),product=menu.products[0],line=comboLine(menu);
++  assert.equal(customerComboPublishedUnitMinor(line.combo,line.selections),3440);
++  assert.equal(customerComboPublishedUnitMinor(line.combo,line.selections,'MAIN'),3440);
++  assert.equal(quotePublishedCart([line],menu).totalMinor,6880);
++  const flat=selectedCustomerOptions(product,{SIZE:['A']});
++  const legacy=selectedCustomerComboIntent(product,menu,[addon()]);
++  assert.equal(customerComboPublishedUnitMinor(legacy,flat),3190);
++  assert.equal(customerComboPublishedUnitMinor(legacy,flat,'MAIN'),3190);
++  assert.equal(legacy.selections.length,1);
++  assert.equal(legacy.selections[0].optionSelections,undefined);
++});
++
++test('editing restored main options updates their grouped intent without replacing addon choices',()=>{
++  const menu=menuFixture(),product=menu.products[0],line=comboLine(menu),before=JSON.stringify(line);
++  const state=restoreCustomerComboSelectionState(line.combo);
++  const edited=selectedCustomerComboIntent(product,menu,state,{SIZE:['B'],MILK:[]});
++  assert.deepEqual(edited.selections[0].optionSelections,grouped(['B']));
++  assert.deepEqual(edited.selections[1].optionSelections,grouped(['B']));
++  assert.equal(customerComboPublishedUnitMinor(edited,selectedCustomerOptions(product,{SIZE:['B']}),'MAIN'),3540);
++  assert.equal(JSON.stringify(line),before);
++  assert.ok(Object.isFrozen(state[1].optionSelections[1].optionIds));
++});
++
++test('reorder preserves full child tuples and explicit clears after configured defaults change',()=>{
++  const menu=menuFixture(),line=comboLine(menu),order=history(line),before=JSON.stringify(order);
++  const changed=structuredClone(menu);
++  changed.products[0].optionGroups[0].defaultOptionIds=['B'];
++  changed.products[0].optionGroups[1].defaultOptionIds=['O'];
++  const copied=reorder(order,changed),current=copied.cart[0];
++  assert.deepEqual(current.combo.selections,line.combo.selections);
++  assert.deepEqual(current.optionSelections,[]);
++  assert.equal(current.publishedUnitPriceMinor,3440);
++  assert.equal(current.quantity,2);
++  assert.equal(current.note,'Saved note');
++  assert.equal(current.lineId,'NEW-LINE');
++  assert.notEqual(current.lineId,line.lineId);
++  assert.deepEqual(copied.issues,[]);
++  assert.deepEqual(publishedCartRepairs(copied.cart,changed),[]);
++  assert.equal(quotePublishedCart(copied.cart,changed).totalMinor,6880);
++  assert.equal(JSON.stringify(order),before);
++});
++
++test('ordinary grouped reorder and edit restoration retain optional clears rather than new defaults',()=>{
++  const menu=menuFixture(),line=publishedCartLine(menu.products[0],menu,{SIZE:['A'],MILK:[]},[],false,2,'');
++  const changed=structuredClone(menu);changed.products[0].optionGroups[1].defaultOptionIds=['O'];
++  const copied=reorder(history(line),changed);
++  assert.deepEqual(copied.cart[0].optionSelections,grouped(['A']));
++  assert.equal(copied.cart[0].publishedUnitPriceMinor,9100);
++  assert.equal(quotePublishedCart(copied.cart,changed).totalMinor,18200);
++  assert.deepEqual(copied.issues,[]);
++  const restored=configuredCustomerSelections(changed.products[0],restoreCustomerOptionSelectionState(copied.cart[0].optionSelections));
++  assert.deepEqual(restored,{SIZE:['A'],MILK:[]});
++});
++
++test('an ordinary explicit clear also removes stale flat display selections',()=>{
++  const menu=menuFixture(),product=menu.products[0];
++  product.optionGroups=product.optionGroups.slice(1);
++  const line={lineId:'OLD',productId:'COFFEE',productName:'Coffee',quantity:1,
++    selections:selectedCustomerOptions(product,{MILK:['M']}),optionSelections:[{optionSetId:'MILK',optionIds:[]}],
++    publishedUnitPriceMinor:9000};
++  const copied=reorder(history(line),menu);
++  assert.deepEqual(copied.cart[0].selections,[]);
++  assert.deepEqual(copied.cart[0].optionSelections,[{optionSetId:'MILK',optionIds:[]}]);
++  assert.equal(copied.cart[0].publishedUnitPriceMinor,9000);
++  assert.deepEqual(copied.issues,[]);
++});
++
++test('whole-child empty groups apply defaults while an explicit per-set empty overrides them',()=>{
++  const menu=menuFixture(),product=menu.products[0];
++  const defaulted=selectedCustomerComboIntent(product,menu,[addon([])],{SIZE:['A'],MILK:[]});
++  assert.deepEqual(defaulted.selections[1].optionSelections,grouped(['A'],['M']));
++  assert.equal(customerComboPublishedUnitMinor(defaulted,[],'MAIN'),3410);
++  const cleared=selectedCustomerComboIntent(product,menu,[addon(grouped(['B']))],{SIZE:['A'],MILK:[]});
++  assert.deepEqual(cleared.selections[1].optionSelections,grouped(['B']));
++  assert.equal(customerComboPublishedUnitMinor(cleared,[],'MAIN'),3440);
++});
++
++test('unavailable child option and changed product binding require repair without inventing a price',()=>{
++  const menu=menuFixture(),order=history(comboLine(menu));
++  const unavailable=structuredClone(menu);unavailable.products[0].optionGroups[0].options[1].available=false;
++  const invalidOption=reorder(order,unavailable);
++  assert.equal(invalidOption.issues.length,1);
++  assert.equal(invalidOption.cart[0].publishedUnitPriceMinor,undefined);
++  const changedIntent=structuredClone(order);changedIntent.reorderIntent[0].combo.selections[1].productId='OTHER';
++  const invalidProduct=reorder(changedIntent,menu);
++  assert.equal(invalidProduct.issues.length,1);
++  assert.equal(invalidProduct.cart[0].publishedUnitPriceMinor,undefined);
++});
++
++test('a genuine published price change still creates a reorder confirmation issue',()=>{
++  const menu=menuFixture(),order=history(comboLine(menu)),changed=structuredClone(menu);
++  changed.combos[0].publishedBasePriceMinor+=50;
++  const copied=reorder(order,changed);
++  assert.equal(copied.cart[0].publishedUnitPriceMinor,3490);
++  assert.equal(copied.issues.length,1);
++  assert.ok(copied.cart[0].attention);
++});
++
++test('legacy reorder preserves absent grouped fields and the original flat price',()=>{
++  const menu=menuFixture(),product=menu.products[0];
++  const line={lineId:'OLD',productId:'COFFEE',productName:'Coffee',quantity:3,note:'Legacy note',
++    selections:selectedCustomerOptions(product,{SIZE:['A']}),
++    combo:selectedCustomerComboIntent(product,menu,[addon()]),publishedUnitPriceMinor:3190};
++  const copied=reorder(history(line),menu),current=copied.cart[0];
++  assert.equal(current.publishedUnitPriceMinor,3190);
++  assert.equal(current.optionSelections,undefined);
++  assert.equal(current.combo.selections[0].optionSelections,undefined);
++  assert.equal(current.quantity,3);
++  assert.equal(current.note,line.note);
++  assert.deepEqual(copied.issues,[]);
++});
++
++test('actual V2 product sheet previews grouped edit totals and changed main options once',()=>{
++  const menu=menuFixture(),line=comboLine(menu),noop=()=>{};
++  const props={product:menu.products[0],menu,selections:{SIZE:['A'],MILK:[]},comboEnabled:true,
++    comboSelections:restoreCustomerComboSelectionState(line.combo),selectedVariationId:null,quantity:2,
++    note:line.note,editing:true,recommendations:[],origin:null,setVariation:noop,setComboEnabled:noop,
++    clearCombo:noop,setQuantity:noop,setNote:noop,toggle:noop,toggleCombo:noop,onClose:noop,onAdd:noop};
++  const render=overrides=>renderToStaticMarkup(React.createElement(ProductSheet,{...props,...overrides}));
++  assert.match(render({}),/<strong>HK\$68\.80<\/strong>/);
++  assert.match(render({selections:{SIZE:['B'],MILK:[]}}),/<strong>HK\$70\.80<\/strong>/);
++  assert.match(render({comboSelections:[addon()]}),/<strong>HK\$63\.80<\/strong>/);
++});
+-- 
+2.54.0.windows.1
+

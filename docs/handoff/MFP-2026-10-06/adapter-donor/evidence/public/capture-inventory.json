@@ -1,0 +1,171 @@
+{
+  "observation_window_utc": "2026-10-05 16:48-17:21 UTC; historical snapshot, not a fresh live-state assertion",
+  "retention": "Selected identity responses, allowlisted headers and the screenshot are archived. Raw HTML/client bundles and full headers remain omitted; all captured-byte hashes are retained.",
+  "files": [
+    {
+      "capture": "admin-client.body",
+      "bytes": 682480,
+      "sha256": "33f123d1c799b38ffc43b686f95dbc578d79be535356b80cf5ca99864ddfde17"
+    },
+    {
+      "capture": "admin-client.headers.txt",
+      "bytes": 731,
+      "sha256": "ada8e5c795d1d5f13331d10ea8b69a9ef591d47b8f310023b157581c335f112b"
+    },
+    {
+      "capture": "admin-health.body",
+      "bytes": 88,
+      "sha256": "d03222b160f5767045b82323da204e76b145c86efae51ab3e7e1f2f1524aaee4"
+    },
+    {
+      "capture": "admin-health.headers.txt",
+      "bytes": 589,
+      "sha256": "be2c66aa30f861653a4ab6d953f7dce21d1bd10ed8fab9346423f553b3dfdab7"
+    },
+    {
+      "capture": "admin-release.headers.txt",
+      "bytes": 755,
+      "sha256": "a5d570e21a77f73d803da8bcec75bbc25e7051fa795afdf3256d3d741a78ada9"
+    },
+    {
+      "capture": "admin-release.json",
+      "bytes": 212,
+      "sha256": "283ec227cf5e1c543bafa06477f71882ddc004120e21c963bb7baa57fad7e0b5"
+    },
+    {
+      "capture": "admin-root.body",
+      "bytes": 420,
+      "sha256": "5595bf12be887824cf1776ffa5c6f8ce0f486e553bcd607c9651ccff005f6d15"
+    },
+    {
+      "capture": "admin-root.headers.txt",
+      "bytes": 711,
+      "sha256": "2630a816aa5a0b9c064d4d82e728d56c9caeee145330cd59ad35f9cbcb40787a"
+    },
+    {
+      "capture": "mfp-v3-acceptance-client.body",
+      "bytes": 554279,
+      "sha256": "27d69b03a912a55c0d616ff380e754cdc398ec536dc7504684e391be91359c18"
+    },
+    {
+      "capture": "mfp-v3-acceptance-client.headers.txt",
+      "bytes": 726,
+      "sha256": "7d0a99e380e5bc9c85724a0b19259440ab45eddfa7b6ec8c02407234efdf8f96"
+    },
+    {
+      "capture": "mfp-v3-acceptance-identity.body",
+      "bytes": 139,
+      "sha256": "a2a0fec67e70e636e68c3436fcb79c59604cba673081906d78b136731ccadfc0"
+    },
+    {
+      "capture": "mfp-v3-acceptance-identity.headers.txt",
+      "bytes": 716,
+      "sha256": "3c9fdc3e69014fbb9319a63aa755a710ad7e538ba096f571da0ea7b719b32374"
+    },
+    {
+      "capture": "mfp-v3-acceptance-root.body",
+      "bytes": 379,
+      "sha256": "7fbb2a42a31bf2eeb0ab4d0fc7560ca560ad13436e4b0a40093ff7e2e3d2771d"
+    },
+    {
+      "capture": "mfp-v3-acceptance-root.headers.txt",
+      "bytes": 670,
+      "sha256": "2371a74d81aeaa8fcf8ad850c3ff5f4bdaf69e48d8b971ea3488b6e56bceafdf"
+    },
+    {
+      "capture": "order-build-identity.body",
+      "bytes": 329,
+      "sha256": "d47c272070e85da88e1a690992cd553706c042321aaa2ed146759b7c27f2ac6b"
+    },
+    {
+      "capture": "order-build-identity.headers.txt",
+      "bytes": 695,
+      "sha256": "f73a6db71e5cc7342f9218738fa97dcc5d2ffed758eb37988ad76edc9d7508b6"
+    },
+    {
+      "capture": "order-client.body",
+      "bytes": 251347,
+      "sha256": "9160d610ab5f17f9687e411907a8396e1849e9384dd4afbf48fb1ca76d1deb7e"
+    },
+    {
+      "capture": "order-client.headers.txt",
+      "bytes": 690,
+      "sha256": "01f0721f15b61895f03800c7e70086966f46328f906fdf68b35e5fe77b001090"
+    },
+    {
+      "capture": "order-release.body",
+      "bytes": 470,
+      "sha256": "a9915379be2b2188a2e1222f4ddb01426fb905e12a2519fd4c5c1d087701a6e4"
+    },
+    {
+      "capture": "order-release.headers.txt",
+      "bytes": 615,
+      "sha256": "5ef01dc550d60d338c819e89fa1d7a216fdc105d02a1fa04c42d33a77877245f"
+    },
+    {
+      "capture": "order-root.body",
+      "bytes": 470,
+      "sha256": "a9915379be2b2188a2e1222f4ddb01426fb905e12a2519fd4c5c1d087701a6e4"
+    },
+    {
+      "capture": "order-root.headers.txt",
+      "bytes": 607,
+      "sha256": "947c9b73e8fdd51de3a997a36668d8ea60f3d72af461a92349fedf10ce1b4194"
+    },
+    {
+      "capture": "owner-public-health.body",
+      "bytes": 83,
+      "sha256": "c13053aca110a91cd3a1c94a5b8782de1ff3371187b89092647a7f9dfc119a54"
+    },
+    {
+      "capture": "owner-public-health.headers.txt",
+      "bytes": 577,
+      "sha256": "55a247a835b409c6bed16ea1ff4547300c380dbbf8b89615a1d5e195f1a863e8"
+    },
+    {
+      "capture": "owner-public-root.body",
+      "bytes": 487,
+      "sha256": "816597af7b6b043b2c78e455a36df6fa4fafd675be4631f192ca1162585b1bb1"
+    },
+    {
+      "capture": "owner-public-root.headers.txt",
+      "bytes": 613,
+      "sha256": "157933c3021d51eb0c45282b4866d91982c99f3e3bfbbb57f2476d7e2803e24e"
+    },
+    {
+      "capture": "public-pos-desktop.png",
+      "bytes": 94495,
+      "sha256": "e49f17de4fee722e28da8152c3069c624faa78b68962b5f34fda0d5810ed0aee"
+    },
+    {
+      "capture": "smt-build-identity.body",
+      "bytes": 277,
+      "sha256": "2533ebe0fe07dc975e46de65f45036ad44d5a96a903899d797157773ea046a42"
+    },
+    {
+      "capture": "smt-build-identity.headers.txt",
+      "bytes": 602,
+      "sha256": "670f866063f4ea9168c7eb84b82bc4dbfa2a22b0e887ea4a858f2d3014be6f87"
+    },
+    {
+      "capture": "smt-public-build.body",
+      "bytes": 207,
+      "sha256": "af6994f9c338378adcd7974e9b0e4c8335b02c98a87049dfc0d36fb24085aad2"
+    },
+    {
+      "capture": "smt-public-build.headers.txt",
+      "bytes": 617,
+      "sha256": "23adfb4b4fbc365386eab7814ed1407841fddab6707b97019e4da4a8babc6e40"
+    },
+    {
+      "capture": "smt-root.body",
+      "bytes": 277,
+      "sha256": "2533ebe0fe07dc975e46de65f45036ad44d5a96a903899d797157773ea046a42"
+    },
+    {
+      "capture": "smt-root.headers.txt",
+      "bytes": 594,
+      "sha256": "1a41ad055a790b38cec72778432c955566ff218970b0c611a2832bf9fa7f9d52"
+    }
+  ]
+}

@@ -1,0 +1,482 @@
+From 1d1fd2b2d6f789299cd096c799c5be89ef270026 Mon Sep 17 00:00:00 2001
+From: Pantonyeung <yeungyi88@gmail.com>
+Date: Tue, 6 Oct 2026 00:20:05 +0800
+Subject: [PATCH] Add published Admin catalog adapter for MFP Web wiring
+
+---
+ v3smt/src/admin-catalog-adapter.test.ts | 176 +++++++++++++++++++++
+ v3smt/src/admin-catalog-adapter.ts      | 200 ++++++++++++++++++++++++
+ v3smt/src/catalog-read-binding.ts       |  71 +++++++++
+ 3 files changed, 447 insertions(+)
+ create mode 100644 v3smt/src/admin-catalog-adapter.test.ts
+ create mode 100644 v3smt/src/admin-catalog-adapter.ts
+ create mode 100644 v3smt/src/catalog-read-binding.ts
+
+diff --git a/v3smt/src/admin-catalog-adapter.test.ts b/v3smt/src/admin-catalog-adapter.test.ts
+new file mode 100644
+index 0000000..0052eaa
+--- /dev/null
++++ b/v3smt/src/admin-catalog-adapter.test.ts
+@@ -0,0 +1,176 @@
++import {describe,expect,it} from 'vitest';
++import {projectPublishedMfpCatalog} from './admin-catalog-adapter.ts';
++import {createMfpCatalogReadBinding,createMfpPublishedCatalogHttpReader} from './catalog-read-binding.ts';
++
++function published(){
++  return {
++    schema:'MFK_ADMIN_BROWSER_ACTIVE_READBACK_V1',storeId:'MF01',revision:7,sourceRevision:7,
++    publishedAt:'2026-10-05T15:00:00.000Z',adminFingerprint:'admin-7',fingerprint:'source-7',sourceFingerprint:'source-7',
++    snapshot:{
++      storeSettings:{currency:'HKD'},
++      catalog:{
++        categories:[{id:'rice',name:'Rice',active:true,position:10},{id:'drink',name:'Drink',active:true,position:20}],
++        products:[
++          {id:'p1',categoryId:'rice',name:'Riceball',active:true,basePrice:'38.00',description:'Fresh',takeawaySurchargeEnabled:true,takeawayAdjustment:'0.00',modifierGroupIds:['sauce']},
++          {id:'p2',categoryId:'drink',name:'Tea',active:true,basePrice:'12.00',modifierGroupIds:[]},
++        ],
++        modifierGroups:[{id:'sauce',options:[{id:'extra',priceAdjustment:'99.00'}]}],
++        combos:[{id:'combo',name:'Set',active:true,basePrice:'45.00',takeawayAdjustment:'0.00',takeawaySurchargeEnabled:true,mainPoolId:'pool',addonPoolIds:[]}],
++        comboPools:[{id:'pool',name:'Main',kind:'MAIN_COURSE',active:true,groups:[{
++          id:'group',name:'Main choice',required:true,min:1,max:1,position:10,
++          bands:[{id:'band',name:'Included',active:true,priceAdjustment:'0.00',priceStatus:'READY',position:10}],
++          choices:[{id:'choice',choiceType:'PRODUCT',productId:'p1',label:'',bandId:'band',active:true,priceAdjustment:'2.00',priceStatus:'READY',position:10}],
++        }]}],
++      },
++      optionCenter:{sets:[{
++        id:'sauce',name:'Sauce',active:true,required:true,selection:'SINGLE',min:1,max:1,allowQuantities:false,
++        options:[
++          {id:'normal',name:'Normal',active:true,priceAdjustment:'0.00',position:10},
++          {id:'extra',name:'Extra',active:true,priceAdjustment:'1.25',position:20},
++        ],
++      }],productLinks:[{productId:'p1',setId:'sauce',defaultOptionIds:['normal']}]},
++      productMedia:{p1:{publicUrl:'https://media.example/rice.webp'}},
++    },
++  };
++}
++
++describe('published Admin catalog adapter',()=>{
++  it('retains exact published provenance without inventing checkpoint sequences',async()=>{
++    const input=published();const catalog=await projectPublishedMfpCatalog(input,'MF01');
++    expect(catalog.source).toEqual({kind:'ADMIN_PUBLISHED_CONFIGURATION',schema:input.schema,storeId:'MF01',revision:7,sourceRevision:7,publishedAt:input.publishedAt,adminFingerprint:'admin-7',fingerprint:'source-7',sourceFingerprint:'source-7'});
++    expect(catalog.source).not.toHaveProperty('appliedSeq');
++    expect(catalog.source).not.toHaveProperty('headSeq');
++    expect(catalog.source).not.toHaveProperty('appliedAt');
++  });
++
++  it('maps actual options/defaults/media and uses optionCenter instead of its stale legacy mirror',async()=>{
++    const catalog=await projectPublishedMfpCatalog(published(),'MF01');
++    expect(catalog.products[0]).toMatchObject({productId:'p1',name:'Riceball',description:'Fresh',imageUrl:'https://media.example/rice.webp',publishedUnitPrice:{factId:'ADMIN-PRODUCT-BASE:p1',amountMinor:3800,currency:'HKD',revision:7},serviceModeAdjustments:{takeaway:{factId:'ADMIN-SERVICE-MODE:p1',amountMinor:100}},optionSets:[{id:'sauce',required:true,selection:'SINGLE',min:1,max:1,options:[{id:'normal',defaultSelected:true},{id:'extra',defaultSelected:false,priceAdjustment:{amountMinor:125}}]}]});
++    expect(catalog.products[1].optionSets).toEqual([]);
++    expect(catalog.products[1].serviceModeAdjustments).toEqual({});
++    expect(catalog.products[0].optionSets[0].options[1].priceAdjustment.factId).toBe('ADMIN-OPTION:162e265a57e912649e258ac8ebf4796fe430cee31e0806b2b5ec23fd3d3dc540');
++  });
++
++  it('retains combo child identity and separate base/band/choice facts without adding child surcharge',async()=>{
++    const catalog=await projectPublishedMfpCatalog(published(),'MF01');
++    expect(catalog.combos[0]).toMatchObject({id:'combo',mainPoolId:'pool',addonPoolIds:[],publishedBasePrice:{factId:'ADMIN-COMBO-BASE:combo',amountMinor:4500},serviceModeAdjustments:{takeaway:{factId:'ADMIN-COMBO-SERVICE-MODE:combo',amountMinor:100}}});
++    expect(catalog.comboPools[0].groups[0]).toMatchObject({id:'group',required:true,min:1,max:1,subPools:[{id:'band',priceAdjustment:{amountMinor:0},choices:[{id:'choice',type:'PRODUCT',productId:'p1',label:'Riceball',priceAdjustment:{amountMinor:200}}]}]});
++    expect(catalog.comboPools[0].groups[0].subPools[0].choices[0]).not.toHaveProperty('serviceModeAdjustments');
++    expect(catalog.comboPools[0].groups[0].subPools[0].priceAdjustment.factId).toBe('ADMIN-COMBO-BAND:545e423509b01d04a417d185e82f3f0a1476ebcfa9748c65963feb7de7b51c21');
++    expect(catalog.comboPools[0].groups[0].subPools[0].choices[0].priceAdjustment.factId).toBe('ADMIN-COMBO-CHOICE:6f33486799daeb4dbcd71f203f450dcb5f2d9612c6257bf5500bdbe61b78c400');
++  });
++
++  it('keeps required selections unselected when no explicit product default exists',async()=>{
++    const input=published();input.snapshot.optionCenter.productLinks[0].defaultOptionIds=[];
++    const catalog=await projectPublishedMfpCatalog(input,'MF01');
++    expect(catalog.products[0].optionSets[0].required).toBe(true);
++    expect(catalog.products[0].optionSets[0].options.every(option=>!option.defaultSelected)).toBe(true);
++  });
++
++  it('returns isolated immutable values and leaves the published input unchanged',async()=>{
++    const input=published();const before=structuredClone(input);const catalog=await projectPublishedMfpCatalog(input,'MF01');
++    expect(input).toEqual(before);expect(Object.isFrozen(catalog.products[0].optionSets[0].options)).toBe(true);
++    input.snapshot.catalog.products[0].name='Changed';input.snapshot.optionCenter.productLinks[0].defaultOptionIds=[];
++    expect(catalog.products[0].name).toBe('Riceball');expect(catalog.products[0].optionSets[0].options[0].defaultSelected).toBe(true);
++  });
++
++  it.each(['', '1.000', '1e2', '-1.00', '90071992547409.92'])('does not fabricate a ready base price from %j',async basePrice=>{
++    const input=published();input.snapshot.catalog.products[0].basePrice=basePrice;
++    const catalog=await projectPublishedMfpCatalog(input,'MF01');
++    expect(catalog.products[0]).toMatchObject({priceReady:false,publishedUnitPrice:null});
++  });
++
++  it('preserves exact signed option adjustments',async()=>{
++    const input=published();input.snapshot.optionCenter.sets[0].options[1].priceAdjustment='-1.25';
++    const catalog=await projectPublishedMfpCatalog(input,'MF01');
++    expect(catalog.products[0].optionSets[0].options[1].priceAdjustment.amountMinor).toBe(-125);
++  });
++
++  it('reports unrepresentable selected option facts rather than rounding or dropping them',async()=>{
++    const input=published();input.snapshot.optionCenter.sets[0].options[0].priceAdjustment='0.001';
++    await expect(projectPublishedMfpCatalog(input,'MF01')).rejects.toThrow('MFP_ADMIN_CATALOG_MONEY_UNBOUND');
++  });
++
++  it('rejects an unresolved configured default without replacing it',async()=>{
++    const input=published();input.snapshot.optionCenter.productLinks[0].defaultOptionIds=['missing'];
++    await expect(projectPublishedMfpCatalog(input,'MF01')).rejects.toThrow('MFP_ADMIN_CATALOG_DEFAULT_UNBOUND');
++  });
++
++  it('requires published currency and preserves inactive product filtering',async()=>{
++    const input=published();input.snapshot.catalog.products[1].active=false;
++    expect((await projectPublishedMfpCatalog(input,'MF01')).products.map(product=>product.productId)).toEqual(['p1']);
++    input.snapshot.storeSettings.currency='';
++    await expect(projectPublishedMfpCatalog(input,'MF01')).rejects.toThrow('MFP_ADMIN_CATALOG_CURRENCY_UNBOUND');
++  });
++
++  it('requires published rather than preview/draft data from the selected store',async()=>{
++    await expect(projectPublishedMfpCatalog({...published(),storeId:'OTHER'},'MF01')).rejects.toThrow('MFP_ADMIN_CATALOG_STORE_MISMATCH');
++    await expect(projectPublishedMfpCatalog({...published(),preview:true},'MF01')).rejects.toThrow('MFP_ADMIN_CATALOG_PREVIEW_OR_DRAFT');
++    await expect(projectPublishedMfpCatalog({...published(),draftId:'D1'},'MF01')).rejects.toThrow('MFP_ADMIN_CATALOG_PREVIEW_OR_DRAFT');
++  });
++
++  it('retains add-on pool kind and the configured label-only choice',async()=>{
++    const input=published();
++    const addon={...input.snapshot.catalog.comboPools[0],id:'addon',kind:'ADDON',addonKind:'DRINK',groups:[{
++      ...input.snapshot.catalog.comboPools[0].groups[0],id:'drink-group',
++      choices:[{id:'label',choiceType:'LABEL',label:'No drink',bandId:'band',active:true,priceAdjustment:'-1.00',priceStatus:'READY',position:10}],
++    }]};
++    const data={...input,snapshot:{...input.snapshot,catalog:{...input.snapshot.catalog,combos:[{...input.snapshot.catalog.combos[0],addonPoolIds:['addon']}],comboPools:[...input.snapshot.catalog.comboPools,addon]}}};
++    const catalog=await projectPublishedMfpCatalog(data,'MF01');
++    expect(catalog.combos[0].addonPoolIds).toEqual(['addon']);
++    expect(catalog.comboPools[1]).toMatchObject({id:'addon',kind:'ADDON',addonKind:'DRINK',groups:[{id:'drink-group',subPools:[{choices:[{id:'label',type:'LABEL',label:'No drink',priceAdjustment:{amountMinor:-100}}]}]}]});
++  });
++});
++
++describe('published catalog read binding',()=>{
++  it('reads the existing canonical GET path with supplied login headers and performs no business writes',async()=>{
++    const requests:Request[]=[];
++    const reader=createMfpPublishedCatalogHttpReader({storeId:'MF01',apiBase:'https://admin.example',readHeaders:()=>({'x-mfk-admin-session':'fixture-session'}),fetcher:async(input,init)=>{requests.push(new Request(input,init));return Response.json(published());}});
++    const binding=createMfpCatalogReadBinding({storeId:'MF01',readPublished:reader});
++    expect(binding.getSnapshot().catalog).toBeNull();
++    expect((await binding.readCatalog()).products[0].productId).toBe('p1');
++    expect(requests).toHaveLength(1);expect(requests[0].url).toBe('https://admin.example/api/admin-browser/active?storeId=MF01');
++    expect(requests[0].method).toBe('GET');expect(requests[0].cache).toBe('no-store');expect(requests[0].headers.get('x-mfk-admin-session')).toBe('fixture-session');
++  });
++
++  it('coalesces an active read and preserves LKG when the next read fails',async()=>{
++    let release!:(value:unknown)=>void;let reads=0;
++    const binding=createMfpCatalogReadBinding({storeId:'MF01',readPublished:()=>{reads++;return new Promise(resolve=>{release=resolve;});}});
++    const first=binding.readCatalog();const duplicate=binding.readCatalog();expect(duplicate).toBe(first);expect(reads).toBe(1);
++    release(published());const catalog=await first;
++    const next=binding.readCatalog();release({});await expect(next).rejects.toThrow();
++    expect(binding.getSnapshot().catalog).toBe(catalog);expect(binding.getSnapshot().reading).toBe(false);expect(binding.getSnapshot().lastError).not.toBeNull();
++  });
++
++  it('coalesces a refresh requested synchronously by a reading-state subscriber',async()=>{
++    let reads=0;let refreshed=false;let nested:Promise<unknown>|undefined;
++    const binding=createMfpCatalogReadBinding({storeId:'MF01',readPublished:async()=>{reads++;return published();}});
++    binding.subscribe(()=>{if(binding.getSnapshot().reading&&!refreshed){refreshed=true;nested=binding.readCatalog();}});
++    const first=binding.readCatalog();await Promise.all([first,nested]);
++    expect(reads).toBe(1);expect(nested).toBe(first);
++  });
++
++  it('uses publish time for freshness even when revision ordering differs',async()=>{
++    let input=published();const binding=createMfpCatalogReadBinding({storeId:'MF01',readPublished:async()=>input});
++    await binding.readCatalog();
++    input={...published(),revision:6,sourceRevision:6,publishedAt:'2026-10-05T15:01:00.000Z',fingerprint:'source-6',sourceFingerprint:'source-6'};
++    const latest=await binding.readCatalog();expect(latest.source.publishedAt).toBe(input.publishedAt);
++    input=published();await expect(binding.readCatalog()).rejects.toThrow('MFP_ADMIN_CATALOG_PUBLICATION_STALE');
++    expect(binding.getSnapshot().catalog).toBe(latest);
++  });
++
++  it('surfaces HTTP failure without inventing an empty catalog',async()=>{
++    const reader=createMfpPublishedCatalogHttpReader({storeId:'MF01',readHeaders:()=>({}),fetcher:async()=>Response.json({code:'ADMIN_CONFIG_NOT_PUBLISHED'},{status:404})});
++    const binding=createMfpCatalogReadBinding({storeId:'MF01',readPublished:reader});
++    await expect(binding.readCatalog()).rejects.toThrow('ADMIN_CONFIG_NOT_PUBLISHED');expect(binding.getSnapshot().catalog).toBeNull();
++  });
++
++  it('retains LKG for conflicting publish identity and notifies subscribers of read completion',async()=>{
++    let input=published();const binding=createMfpCatalogReadBinding({storeId:'MF01',readPublished:async()=>input});
++    const observed:boolean[]=[];const stop=binding.subscribe(()=>observed.push(binding.getSnapshot().reading));
++    const current=await binding.readCatalog();expect(observed[0]).toBe(true);expect(observed.at(-1)).toBe(false);
++    input={...published(),fingerprint:'other',sourceFingerprint:'other'};
++    await expect(binding.readCatalog()).rejects.toThrow('MFP_ADMIN_CATALOG_PUBLICATION_CONFLICT');
++    expect(binding.getSnapshot().catalog).toBe(current);stop();
++  });
++});
+diff --git a/v3smt/src/admin-catalog-adapter.ts b/v3smt/src/admin-catalog-adapter.ts
+new file mode 100644
+index 0000000..4655cde
+--- /dev/null
++++ b/v3smt/src/admin-catalog-adapter.ts
+@@ -0,0 +1,200 @@
++import {validateMfkAdminBrowserActiveReadback,type MfkAdminBrowserActiveReadback} from '../../contracts/admin-browser-active-readback-v1.ts';
++import type {MfpOrderingCatalog,MfpOrderingCombo,MfpOrderingComboPool,MfpOrderingOption,MfpOrderingOptionSet,MfpOrderingProduct,MfpPublishedMoneyFact,MfpServiceMode} from './ordering-domain.ts';
++
++export type MfpPublishedAdminCatalogSource=Readonly<Pick<MfkAdminBrowserActiveReadback,
++  'schema'|'storeId'|'revision'|'sourceRevision'|'publishedAt'|'adminFingerprint'|'fingerprint'|'sourceFingerprint'>
++  &{kind:'ADMIN_PUBLISHED_CONFIGURATION'}>;
++
++// Admin publication provenance is not a Store Kernel checkpoint/HeadSeq.
++export interface MfpPublishedAdminCatalog extends Omit<MfpOrderingCatalog,'source'>{
++  readonly source:MfpPublishedAdminCatalogSource;
++}
++
++type Row=Readonly<Record<string,unknown>>;
++const INVALID='MFP_ADMIN_CATALOG_INVALID';
++const MAX_MINOR=9_007_199_254_740_991n;
++function fail(code:string=INVALID):never{throw new Error(code);}
++function record(value:unknown):Row{
++  return value&&typeof value==='object'&&!Array.isArray(value)?value as Row:fail();
++}
++function text(value:unknown):string{
++  return typeof value==='string'&&value.length>0&&value===value.trim()&&value.length<=160?value:fail();
++}
++function rows(value:unknown,optional=false):readonly Row[]{
++  if(value===undefined&&optional)return [];
++  return Array.isArray(value)&&value.length<=1000?value.map(record):fail();
++}
++function ids(value:unknown):readonly string[]{
++  if(!Array.isArray(value)||value.length>1000)return fail();
++  const result=value.map(text);
++  return new Set(result).size===result.length?result:fail();
++}
++function indexed(value:unknown,optional=false):Map<string,Row>{
++  const result=new Map<string,Row>();
++  for(const row of rows(value,optional)){
++    const id=text(row.id);if(result.has(id))fail();result.set(id,row);
++  }
++  return result;
++}
++function boolean(value:unknown,optional=false):boolean{
++  if(value===undefined&&optional)return true;
++  return typeof value==='boolean'?value:fail();
++}
++function position(value:unknown,fallback:number):number{
++  if(value===undefined)return fallback;
++  return Number.isSafeInteger(value)?Number(value):fail();
++}
++function bounds(row:Row){
++  const min=row.min,max=row.max,required=boolean(row.required);
++  if(!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||Number(min)<0||Number(max)>999||Number(max)<Number(min)||(required&&Number(min)<1))return fail();
++  return {min:Number(min),max:Number(max),required};
++}
++function ordered<T extends {position:number;id:string}>(values:T[]):readonly T[]{
++  return Object.freeze(values.sort((a,b)=>a.position-b.position||a.id.localeCompare(b.id)));
++}
++// Representation of published decimal facts only. Formal totals remain native quote output.
++function exactMinor(value:unknown):bigint|null{
++  if(typeof value!=='string')return null;
++  if(!/^-?[0-9]{1,14}(?:\.[0-9]{1,2})?$/.test(value))return null;
++  const [whole,fraction='']=value.replace(/^-/,'').split('.');
++  const amount=(BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0')))*(value.startsWith('-')?-1n:1n);
++  return amount>=-MAX_MINOR&&amount<=MAX_MINOR?amount:null;
++}
++function price(row:Row,key:string,nonnegative=false,requireReady=false):bigint|null{
++  if((requireReady||row.priceStatus!==undefined)&&row.priceStatus!=='READY')return null;
++  const value=exactMinor(row[key]);
++  return value===null||nonnegative&&value<0n?null:value;
++}
++async function factId(role:string,identities:readonly string[],single=false){
++  const plain=`ADMIN-${role}:${identities[0]}`;
++  if(single&&plain.length<=160)return plain;
++  // Matches FormalQuoteSelectionResolver's length-delimited identity, including UTF-16 lengths.
++  const input=identities.map(id=>`${id.length}:${id}`).join('');
++  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(input));
++  return `ADMIN-${role}:`+Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
++}
++function moneyFactory(currency:string,revision:number){
++  return async(role:string,identities:readonly string[],amount:bigint|null,single=false):Promise<MfpPublishedMoneyFact>=>{
++    if(amount===null||amount<-MAX_MINOR||amount>MAX_MINOR)return fail('MFP_ADMIN_CATALOG_MONEY_UNBOUND');
++    return Object.freeze({factId:await factId(role,identities,single),amountMinor:Number(amount),currency,revision});
++  };
++}
++type Money=ReturnType<typeof moneyFactory>;
++async function serviceFacts(row:Row,id:string,combo:boolean,money:Money):Promise<Readonly<Partial<Record<MfpServiceMode,MfpPublishedMoneyFact>>>>{
++  let amount=0n;
++  const adjustment=row.takeawayAdjustment;
++  if(combo||adjustment!==undefined&&adjustment!==null&&adjustment!==''){
++    const published=price(row,'takeawayAdjustment');
++    if(published===null)return fail('MFP_ADMIN_CATALOG_MONEY_UNBOUND');
++    amount=published;
++  }
++  if(combo||row.takeawaySurchargeEnabled!==undefined){
++    if(boolean(row.takeawaySurchargeEnabled))amount+=100n;
++  }
++  return Object.freeze(amount===0n?{}:{takeaway:await money(combo?'COMBO-SERVICE-MODE':'SERVICE-MODE',[id],amount,true)});
++}
++async function productOptions(product:Row,center:Row|null,money:Money):Promise<readonly MfpOrderingOptionSet[]>{
++  const productId=text(product.id);
++  const legacy=product.modifierGroupIds===undefined?null:ids(product.modifierGroupIds);
++  if(!center){if(legacy?.length)fail('MFP_ADMIN_CATALOG_OPTIONS_UNBOUND');return Object.freeze([]);}
++  const sets=indexed(center.sets);
++  const links=rows(center.productLinks).filter(link=>text(link.productId)===productId);
++  const seen=new Set<string>();
++  const result:MfpOrderingOptionSet[]=[];
++  for(const link of links){
++    const setId=text(link.setId);if(seen.has(setId))fail();seen.add(setId);
++    const set=sets.get(setId);if(!set||!boolean(set.active))fail('MFP_ADMIN_CATALOG_OPTIONS_UNBOUND');
++    const selection=set.selection;
++    if(selection!=='SINGLE'&&selection!=='MULTI')fail();
++    const limits=bounds(set);
++    if(selection==='SINGLE'&&limits.max>1)fail();
++    if(boolean(set.allowQuantities))fail('FORMAL_QUOTE_OPTION_QUANTITIES_UNSUPPORTED');
++    const defaults=new Set(ids(link.defaultOptionIds));
++    const options:MfpOrderingOption[]=[];
++    let index=0;
++    for(const [id,option] of indexed(set.options)){
++      const fallback=index++;
++      if(!boolean(option.active))continue;
++      options.push(Object.freeze({id,name:text(option.name),defaultSelected:defaults.has(id),sellable:true,position:position(option.position,fallback),priceAdjustment:await money('OPTION',[productId,setId,id],price(option,'priceAdjustment'))}));
++    }
++    if([...defaults].some(id=>!options.some(option=>option.id===id)))fail('MFP_ADMIN_CATALOG_DEFAULT_UNBOUND');
++    result.push(Object.freeze({id:setId,name:text(set.name),selection,...limits,options:ordered(options)}));
++  }
++  if(legacy&&(legacy.length!==seen.size||legacy.some(id=>!seen.has(id))))fail('MFP_ADMIN_CATALOG_OPTIONS_UNBOUND');
++  return Object.freeze(result);
++}
++
++export async function projectPublishedMfpCatalog(input:unknown,storeId:string):Promise<MfpPublishedAdminCatalog>{
++  const raw=record(input),rawSnapshot=record(raw.snapshot);
++  for(const row of [raw,rawSnapshot]){
++    if(row.preview===true||row.previewMode===true||row.source==='PREVIEW'||row.source==='preview'||Object.hasOwn(row,'draftId')||Object.hasOwn(row,'workingSnapshot'))fail('MFP_ADMIN_CATALOG_PREVIEW_OR_DRAFT');
++  }
++  const published=validateMfkAdminBrowserActiveReadback(structuredClone(raw));
++  if(published.storeId!==storeId)fail('MFP_ADMIN_CATALOG_STORE_MISMATCH');
++  const snapshot=published.snapshot,catalog=record(snapshot.catalog),settings=record(snapshot.storeSettings);
++  const currency=settings.currency;
++  if(typeof currency!=='string'||!/^[A-Z]{3}$/.test(currency)||new Intl.NumberFormat('en',{style:'currency',currency}).resolvedOptions().maximumFractionDigits!==2)fail('MFP_ADMIN_CATALOG_CURRENCY_UNBOUND');
++  const money=moneyFactory(currency,published.sourceRevision);
++  const source:MfpPublishedAdminCatalogSource=Object.freeze({kind:'ADMIN_PUBLISHED_CONFIGURATION',schema:published.schema,storeId:published.storeId,revision:published.revision,sourceRevision:published.sourceRevision,publishedAt:published.publishedAt,adminFingerprint:published.adminFingerprint,fingerprint:published.fingerprint,sourceFingerprint:published.sourceFingerprint});
++  const categories=ordered([...indexed(catalog.categories)].flatMap(([id,row],index)=>boolean(row.active,true)?[{id,label:text(row.name),position:position(row.position,(index+1)*10)}]:[]).map(category=>Object.freeze(category)));
++  const categoryIds=new Set(categories.map(category=>category.id));
++  const center=snapshot.optionCenter===undefined?null:record(snapshot.optionCenter);
++  const media=snapshot.productMedia===undefined?{}:record(snapshot.productMedia);
++  const rawProducts=indexed(catalog.products);
++  const products:MfpOrderingProduct[]=[];
++  const productPositions=new Map<string,number>();
++  for(const [id,row] of rawProducts){
++    if(!boolean(row.active,true)||!categoryIds.has(text(row.categoryId)))continue;
++    const amount=price(row,'basePrice',true);
++    const image=media[id]===undefined?{}:record(media[id]);
++    const imageUrl=[image.publicUrl,image.canonicalImageRef,row.imageRef].find(value=>typeof value==='string'&&value.length>0) as string|undefined;
++    productPositions.set(id,position(row.legacySourcePosition,productPositions.size));
++    products.push(Object.freeze({productId:id,categoryId:text(row.categoryId),name:text(row.name),...(typeof row.description==='string'&&row.description?{description:row.description}:{}),...(imageUrl?{imageUrl}:{}),sellable:true,priceReady:amount!==null,publishedUnitPrice:amount===null?null:await money('PRODUCT-BASE',[id],amount,true),serviceModeAdjustments:await serviceFacts(row,id,false,money),optionSets:await productOptions(row,center,money)}));
++  }
++  products.sort((a,b)=>categories.findIndex(category=>category.id===a.categoryId)-categories.findIndex(category=>category.id===b.categoryId)||productPositions.get(a.productId)!-productPositions.get(b.productId)!||a.productId.localeCompare(b.productId));
++  const productIds=new Set(products.map(product=>product.productId));
++  const comboPools:MfpOrderingComboPool[]=[];
++  for(const [id,pool] of indexed(catalog.comboPools,true)){
++    if(!boolean(pool.active))continue;
++    if(pool.kind!=='MAIN_COURSE'&&pool.kind!=='ADDON')fail();
++    const groups=[];
++    for(const [groupId,group] of indexed(pool.groups)){
++      const limits=bounds(group),bands=indexed(group.bands),choices=indexed(group.choices),subPools=[];
++      for(const [bandId,band] of bands){
++        if(!boolean(band.active))continue;
++        const mappedChoices=[];
++        for(const [choiceId,choice] of choices){
++          if(!boolean(choice.active)||text(choice.bandId)!==bandId)continue;
++          const type=choice.choiceType;
++          if(type!=='PRODUCT'&&type!=='LABEL'&&type!=='NONE')fail();
++          const productId=type==='PRODUCT'?text(choice.productId):undefined;
++          if(productId&&!rawProducts.has(productId))fail('MFP_ADMIN_CATALOG_COMBO_PRODUCT_UNBOUND');
++          if(!productId&&choice.productId!==undefined&&choice.productId!==null)fail();
++          const label=typeof choice.label==='string'&&choice.label?choice.label:productId?text(rawProducts.get(productId)!.name):text(choice.label);
++          mappedChoices.push(Object.freeze({id:choiceId,type,...(productId?{productId}:{}),label,sellable:!productId||productIds.has(productId),position:position(choice.position,0),priceAdjustment:await money('COMBO-CHOICE',[id,groupId,bandId,choiceId],price(choice,'priceAdjustment',false,true))}));
++        }
++        subPools.push(Object.freeze({id:bandId,name:text(band.name),sellable:true,position:position(band.position,0),priceAdjustment:await money('COMBO-BAND',[id,groupId,bandId],price(band,'priceAdjustment',false,true)),choices:ordered(mappedChoices)}));
++      }
++      for(const choice of choices.values())if(!bands.has(text(choice.bandId)))fail('MFP_ADMIN_CATALOG_COMBO_BAND_UNBOUND');
++      groups.push(Object.freeze({id:groupId,name:text(group.name),...limits,position:position(group.position,0),subPools:ordered(subPools)}));
++    }
++    let addonKind:'SNACK'|'DRINK'|undefined;
++    if(pool.kind==='ADDON'){
++      const configured=pool.addonKind;
++      if(configured!=='SNACK'&&configured!=='DRINK')fail();
++      addonKind=configured;
++    }
++    comboPools.push(Object.freeze({id,name:text(pool.name),kind:pool.kind,...(addonKind?{addonKind}:{}),groups:ordered(groups)}));
++  }
++  const poolIndex=new Map(comboPools.map(pool=>[pool.id,pool]));
++  const combos:MfpOrderingCombo[]=[];
++  for(const [id,row] of indexed(catalog.combos,true)){
++    if(!boolean(row.active))continue;
++    const mainPoolId=row.mainPoolId===undefined||row.mainPoolId===null?undefined:text(row.mainPoolId);
++    const addonPoolIds=ids(row.addonPoolIds);
++    if(mainPoolId&&(poolIndex.get(mainPoolId)?.kind!=='MAIN_COURSE'||addonPoolIds.includes(mainPoolId))||addonPoolIds.some(poolId=>poolIndex.get(poolId)?.kind!=='ADDON'))fail('MFP_ADMIN_CATALOG_COMBO_POOL_UNBOUND');
++    const amount=price(row,'basePrice',true);
++    combos.push(Object.freeze({id,name:text(row.name),sellable:true,priceReady:amount!==null,publishedBasePrice:amount===null?null:await money('COMBO-BASE',[id],amount,true),serviceModeAdjustments:await serviceFacts(row,id,true,money),...(mainPoolId?{mainPoolId}:{}),addonPoolIds:Object.freeze(addonPoolIds)}));
++  }
++  return Object.freeze({source,categories,products:Object.freeze(products),combos:Object.freeze(combos),comboPools:Object.freeze(comboPools)});
++}
+diff --git a/v3smt/src/catalog-read-binding.ts b/v3smt/src/catalog-read-binding.ts
+new file mode 100644
+index 0000000..5f161ff
+--- /dev/null
++++ b/v3smt/src/catalog-read-binding.ts
+@@ -0,0 +1,71 @@
++import {projectPublishedMfpCatalog,type MfpPublishedAdminCatalog} from './admin-catalog-adapter.ts';
++
++export interface MfpCatalogReadSnapshot{
++  readonly catalog:MfpPublishedAdminCatalog|null;
++  readonly reading:boolean;
++  readonly lastError:string|null;
++}
++export interface MfpCatalogReadBinding{
++  readCatalog():Promise<MfpPublishedAdminCatalog>;
++  getSnapshot():MfpCatalogReadSnapshot;
++  subscribe(listener:()=>void):()=>void;
++}
++
++/** Read-only configuration binding. No timers, transaction authority or new persistence. */
++export function createMfpCatalogReadBinding(input:{storeId:string;readPublished:()=>Promise<unknown>}):MfpCatalogReadBinding{
++  let snapshot:MfpCatalogReadSnapshot=Object.freeze({catalog:null,reading:false,lastError:null});
++  let active:Promise<MfpPublishedAdminCatalog>|null=null;
++  const listeners=new Set<()=>void>();
++  const update=(patch:Partial<MfpCatalogReadSnapshot>)=>{
++    snapshot=Object.freeze({...snapshot,...patch});listeners.forEach(listener=>listener());
++  };
++  return Object.freeze({
++    getSnapshot:()=>snapshot,
++    subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener);};},
++    readCatalog(){
++      if(active)return active;
++      let resolve!:(catalog:MfpPublishedAdminCatalog)=>void;
++      let reject!:(reason:unknown)=>void;
++      const pending=new Promise<MfpPublishedAdminCatalog>((onResolve,onReject)=>{resolve=onResolve;reject=onReject;});
++      active=pending;
++      update({reading:true,lastError:null});
++      const reading=(async()=>{
++        try{
++          const candidate=await projectPublishedMfpCatalog(await input.readPublished(),input.storeId);
++          const previous=snapshot.catalog;
++          if(previous){
++            const before=Date.parse(previous.source.publishedAt),after=Date.parse(candidate.source.publishedAt);
++            if(after<before)throw new Error('MFP_ADMIN_CATALOG_PUBLICATION_STALE');
++            if(after===before&&candidate.source.sourceFingerprint!==previous.source.sourceFingerprint)throw new Error('MFP_ADMIN_CATALOG_PUBLICATION_CONFLICT');
++          }
++          update({catalog:candidate,lastError:null});return candidate;
++        }catch(error){
++          update({lastError:error instanceof Error?error.message:'MFP_ADMIN_CATALOG_READ_FAILED'});throw error;
++        }finally{update({reading:false});}
++      })();
++      void reading.then(catalog=>{active=null;resolve(catalog);},error=>{active=null;reject(error);});
++      return pending;
++    },
++  });
++}
++
++/** Reuses the existing Admin published-read route; admission headers belong to its caller. */
++export function createMfpPublishedCatalogHttpReader(input:{
++  storeId:string;
++  apiBase?:string;
++  readHeaders:()=>HeadersInit;
++  fetcher?:typeof fetch;
++}):()=>Promise<unknown>{
++  const endpoint=(input.apiBase??'').replace(/\/$/,'')+'/api/admin-browser/active?storeId='+encodeURIComponent(input.storeId);
++  const fetcher=input.fetcher??fetch;
++  return async()=>{
++    const headers=new Headers(input.readHeaders());headers.set('accept','application/json');
++    const response=await fetcher(endpoint,{method:'GET',cache:'no-store',credentials:'include',headers});
++    const body:unknown=await response.json();
++    if(!response.ok){
++      const row=body&&typeof body==='object'&&!Array.isArray(body)?body as Record<string,unknown>:{};
++      throw new Error(typeof row.message==='string'?row.message:typeof row.code==='string'?row.code:'MFP_ADMIN_CATALOG_HTTP_'+response.status);
++    }
++    return body;
++  };
++}
+-- 
+2.54.0.windows.1
+

@@ -1,0 +1,5 @@
+HTTP/1.1 200 OK
+Date: Mon, 05 Oct 2026 16:52:10 GMT
+Content-Type: application/json
+Cache-Control: no-store, max-age=0
+ETag: W/"0c9b3bbe8806f3ad6c6f6056124ca208"
