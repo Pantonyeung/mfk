@@ -1,6 +1,8 @@
 # MFK ADMIN V3 + C50 SECURITY INTEGRATION HANDOFF｜2026-10-05
 
-Status: CURRENT / CONTROLLING FOR THIS CANDIDATE ONLY
+Status: SOURCE_VERIFIED / CONTROLLING FOR THIS CANDIDATE ONLY / NOT DEPLOYED
+
+Verified implementation checkpoint: `808f1e564a55936b15c2a0e70e4b3f478a8a8451`
 
 Objective: prepare one Admin release candidate using the complete V3 UI donor `c77d7ef60964d1b5eb39ebd4bd855afd113f3382` over the existing C50 backend/security base `c50c19aa88a9bdb3874c7513bb7f51493a9beb87`.
 
@@ -13,6 +15,19 @@ Required sequence:
 5. Run focused auth/authority tests, full V3 tests, V2 Admin regression, typecheck and both builds.
 6. Verify no Keeta, provider, DO/R2 identity, migration, Customer or transaction diff.
 7. Stop at a clean exact source candidate. No deploy without a new exact-SHA Owner `PROMOTE`.
+
+Completed source evidence:
+
+- Complete reviewed V3 client restored over C50.
+- 24-hour HttpOnly cookie login, remembered-device Continue, logout and bounded 401 readback connected.
+- V3 client, Worker source and uncached release manifest must agree before login or data presentation.
+- Canonical configuration must complete a fresh read before menu, categories, products or prices are shown; failed refresh hides cached data.
+- Existing `mfk-admin` Worker is the only runtime; V3 duplicate Worker/provider/Pages runtime removed.
+- No new database, Durable Object, R2 bucket, namespace, migration or service.
+- Keeta long-lived runtime and token auto-refresh modules have zero diff from C50.
+- V3 40/40 files and 587/587 tests green; V2 Admin 46/46 files and 354/354 tests green; typecheck, both builds and Wrangler dry-run green.
+
+Next action: report the final exact candidate SHA and stop. Deployment and public/physical acceptance require a new exact-SHA Owner `PROMOTE`.
 
 Acceptance requires Category and Product UI source, server Draft save/readback, explicit publish/readback, release identity, cache replacement behavior and cookie-session reconstruction to be covered by automated evidence. Physical browser acceptance remains separate and must not be invented while the Owner is away from the computer.
 

@@ -1,6 +1,8 @@
 # MFK Admin V3 + C50 security integration R1
 
-Status: PREPARE / SOURCE ONLY
+Status: SOURCE_VERIFIED / PREPARE / NOT DEPLOYED
+
+Verified implementation checkpoint: `808f1e564a55936b15c2a0e70e4b3f478a8a8451`
 
 ## Problem
 
@@ -8,13 +10,14 @@ Production source `c50c19aa88a9bdb3874c7513bb7f51493a9beb87` correctly delivered
 
 ## Bounded solution
 
-- Keep `v2admin/worker.ts` from C50 as the only Admin backend.
+- Keep `v2admin/worker.ts` as the only Admin backend; add only the cookie-session read bridge and release-manifest cache fence required by V3.
 - Build the V3 browser assets and bind them to that same Worker/service.
 - Replace the V3 legacy header-token client with the C50 24-hour HttpOnly cookie, remembered-device exchange, canonical session readback and logout behavior.
 - Keep Admin canonical configuration, server Drafts and publication in the existing `AdminSyncStore`.
 - Keep existing Cloudflare service name, custom domain, Durable Object identities, migrations, R2 and secrets.
-- Keep Keeta byte- and behavior-unchanged.
-- Retain the V3 donor's pure POS tender, print-template and isolated linked-test contracts required by the imported UI; they add no runtime authority or persistence.
+- Keep the actual C50 Keeta and Customer runtime modules byte- and behavior-unchanged.
+- Remove the donor's duplicate Worker, Wrangler configs, Keeta/Customer runtime copies, linked-test gateway and preview R2 Pages Functions. V3 is client assets only.
+- Do not add a database. Existing `AdminSyncStore`, existing Durable Object identities and existing R2 bindings remain the only persistence used by this integration.
 
 ## Acceptance gates
 
@@ -26,6 +29,24 @@ Production source `c50c19aa88a9bdb3874c7513bb7f51493a9beb87` correctly delivered
 6. Deployment configuration retains the same Worker main, service name, bindings, migrations, R2, vars and required secrets; only the client asset directory changes.
 7. Keeta and transaction/provider paths have zero candidate diff.
 8. Exact source and client release identity are visible and stale assets fail closed.
+
+## Verified evidence
+
+- V3: 40 test files / 587 tests passed; TypeScript passed; production build passed.
+- Existing Admin Worker: 46 test files / 354 tests passed; legacy compile-check passed.
+- Wrangler dry-run read six V3 asset files and retained only the existing bindings: `ADMIN_SYNC`, `KEETA_RUNTIME`, `CUSTOMER_RUNTIME`, `CUSTOMER_PAYMENT_EVIDENCE`, `ASSETS` and existing Keeta vars.
+- `v2admin/keeta-runtime.ts`, `v2admin/keeta-menu-projection.ts`, `v2admin/keeta-store-projection.ts` and `v2admin/customer-runtime.ts` have zero diff from C50.
+- `v2admin/wrangler.jsonc` changes only the asset directory from `./dist` to `../v3admin/dist`; service name, Worker main, Durable Objects, migrations, R2, vars and secrets are unchanged.
+- V3 accepts only the 24-hour HttpOnly cookie session and remembered-device flow. Browser-readable Admin session tokens are absent from production V3 client files.
+- Login is blocked until the loaded client, fresh `/release.json` and Worker `sourceSha` agree. Menu/category/product/price presentation is blocked during canonical fetch and after a refetch failure; stale data is not rendered as usable data.
+- Business data has no fixed polling. Release identity checks run once per minute; business data refreshes on mount, reconnect, focus, explicit refresh or existing invalidation seams.
+
+## Remaining acceptance boundary
+
+- No production deployment was performed.
+- No public Safari or physical-browser acceptance was performed because the Owner is away from the computer.
+- Product image upload remains visibly unbound; this candidate deliberately adds no new R2 bucket or media API.
+- Promotion requires a new exact-SHA Owner `PROMOTE` for the final candidate head.
 
 ## Stop conditions
 
