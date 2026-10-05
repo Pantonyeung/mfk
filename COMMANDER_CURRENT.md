@@ -1,4 +1,29 @@
-# MFK COMMANDER CURRENT｜MANDATORY ENTRY POINT
+# MFK ADMIN V3 + C50 SECURITY INTEGRATION｜CANDIDATE-LOCAL AUTHORITY
+
+Status: CURRENT / CONTROLLING FOR THIS CANDIDATE ONLY
+Mode: PREPARE / NO DEPLOY
+Owner instruction: 2026-10-05 `開始`
+Branch: `work/MFP-ADMIN-V3-C50-INTEGRATION-2026-10-05`
+Exact backend/security base: `c50c19aa88a9bdb3874c7513bb7f51493a9beb87`
+Exact V3 UI donor: `c77d7ef60964d1b5eb39ebd4bd855afd113f3382`
+
+This candidate-local instruction supersedes the older Unified Surfaces execution pointer below only for the bounded Admin recovery described in `docs/implementation/MFP_ADMIN_V3_C50_INTEGRATION_R1_2026-10-05.md`. The Owner directed preparation of one release candidate that combines the accepted C50 identity/session authority with the complete Admin V3 UI after the C50 production promotion was proven to serve the V2 Admin assets.
+
+Locks:
+
+- Existing `v2admin/worker.ts` remains the only deployed Admin backend and `AdminSyncStore` remains the only canonical configuration/session authority.
+- V3 is a browser UI over that same Worker. It must use the 24-hour HttpOnly cookie session and remembered-device exchange; it must not retain or transmit a browser-readable Admin session token.
+- Existing Durable Object names, migrations, R2 bindings, service name and custom domain remain unchanged.
+- Keeta runtime, OAuth, token auto-refresh, endpoints, bindings, payloads, webhooks and provider mutations are no-touch.
+- No Customer, MFP transaction, Order, Pricing, Payment, Fulfillment, Print, Builder or OTA authority change.
+- No database, new Worker service, new namespace, data migration, live publish or production routing is authorized.
+- Delivery remains prepare-only until the Owner grants a new exact-SHA `PROMOTE` for this candidate.
+
+If source evidence requires a second backend, a second config authority, Keeta mutation, database migration or a path outside the candidate manifest: `STOP / GOVERNANCE_DRIFT`.
+
+---
+
+# Historical MFK COMMANDER CURRENT｜MANDATORY ENTRY POINT
 
 Status: CURRENT / CONTROLLING
 Control: #22

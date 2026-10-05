@@ -1,4 +1,24 @@
-# MFK CURRENT HANDOFF｜2026-10-02
+# MFK ADMIN V3 + C50 SECURITY INTEGRATION HANDOFF｜2026-10-05
+
+Status: CURRENT / CONTROLLING FOR THIS CANDIDATE ONLY
+
+Objective: prepare one Admin release candidate using the complete V3 UI donor `c77d7ef60964d1b5eb39ebd4bd855afd113f3382` over the existing C50 backend/security base `c50c19aa88a9bdb3874c7513bb7f51493a9beb87`.
+
+Required sequence:
+
+1. Import the exact V3 UI donor as a reviewable source checkpoint.
+2. Replace legacy V3 header-token authentication with the C50 24-hour HttpOnly cookie and remembered-device contract.
+3. Make canonical, Draft, publish, version and read-model requests use same-origin cookie transport with bounded session readback; no browser-readable session token.
+4. Build V3 assets while deploying the unchanged existing `v2admin/worker.ts` backend and existing Cloudflare bindings.
+5. Run focused auth/authority tests, full V3 tests, V2 Admin regression, typecheck and both builds.
+6. Verify no Keeta, provider, DO/R2 identity, migration, Customer or transaction diff.
+7. Stop at a clean exact source candidate. No deploy without a new exact-SHA Owner `PROMOTE`.
+
+Acceptance requires Category and Product UI source, server Draft save/readback, explicit publish/readback, release identity, cache replacement behavior and cookie-session reconstruction to be covered by automated evidence. Physical browser acceptance remains separate and must not be invented while the Owner is away from the computer.
+
+---
+
+# Historical MFK CURRENT HANDOFF｜2026-10-02
 
 Status: CURRENT / CONTROLLING HANDOFF
 

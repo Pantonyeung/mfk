@@ -1,36 +1,36 @@
 {
   "version": 1,
-  "capability": "MFK_IDENTITY_SESSION_TASK9_CREDENTIAL_FIREWALL_AND_BROWSER_ACCEPTANCE_PACK",
-  "base_sha": "26eb9bb1616c708539a2fb2078cbaf4236dbc005",
-  "root_control": "#22",
-  "product_control": "OWNER_APPROVED_IDENTITY_SESSION_PLAN_2026_10_04",
+  "capability": "MFK_ADMIN_V3_C50_SECURITY_INTEGRATION_R1",
+  "base_sha": "c50c19aa88a9bdb3874c7513bb7f51493a9beb87",
+  "root_control": "OWNER_DIRECTED_ADMIN_RECOVERY_2026_10_05",
+  "product_control": "MFP_ADMIN_V3_C50_INTEGRATION_R1_2026_10_05",
   "allowed_paths": [
     ".github/mfk-change-manifest.json",
-    "v2admin/src/PolicyWorkspaces.tsx",
-    "v2admin/src/admin-staff-credential-draft.ts",
-    "v2admin/src/identity-session-storage-firewall.test.ts",
-    "docs/implementation/MFK_IDENTITY_SESSION_R1_ACCEPTANCE.md",
-    "tasks/todo.md"
+    ".github/workflows/deploy-mfk-admin.yml",
+    "COMMANDER_CURRENT.md",
+    "HANDOFF_CURRENT.md",
+    "docs/implementation/MFP_ADMIN_V3_C50_INTEGRATION_R1_2026-10-05.md",
+    "v2admin/wrangler.jsonc",
+    "v3admin/**"
   ],
-  "authority_impact": "NONE;_THE_EXISTING_CANONICAL_ADMIN_SYNC_STORE_SESSION_AUTHORITY_AND_SERVER_SIDE_ROLE_CHECKS_ARE_UNCHANGED",
-  "persistence_impact": "ADMIN_STAFF_PIN_DRAFTS_ARE_REMOVED_FROM_BROWSER_STORAGE_AND_EXISTING_LEGACY_RAW_PIN_DRAFTS_ARE_CONVERTED_IN_MEMORY_TO_PBKDF2_VERIFIERS;_NO_DATABASE_OR_NEW_CREDENTIAL_STORE",
-  "provider_impact": "NONE;_KEETA_LONG_LIVED_CONNECTION_TOKEN_AUTO_REFRESH_OAUTH_PAYLOAD_WEBHOOK_AND_PROVIDER_MUTATION_ARE_UNCHANGED",
+  "authority_impact": "NONE;_V2ADMIN_WORKER_AND_ADMINSYNCSTORE_REMAIN_THE_ONLY_ADMIN_BACKEND_CONFIG_AND_SESSION_AUTHORITIES;_V3_IS_CLIENT_ASSETS_ONLY",
+  "persistence_impact": "NONE;_NO_DATABASE_NAMESPACE_DURABLE_OBJECT_MIGRATION_R2_BUCKET_OR_CANONICAL_SCHEMA_CHANGE",
+  "provider_impact": "NONE;_KEETA_LONG_LIVED_CONNECTION_TOKEN_AUTO_REFRESH_OAUTH_ENDPOINTS_BINDINGS_PAYLOAD_WEBHOOK_AND_PROVIDER_MUTATIONS_ARE_NO_TOUCH",
   "transaction_impact": "NONE;_NO_ORDER_PRICING_PAYMENT_FULFILLMENT_PRINT_OR_STORE_KERNEL_AUTHORITY_CHANGE",
-  "production_routing_impact": "NONE;_SOURCE_AND_MANUAL_ACCEPTANCE_SCRIPT_ONLY;_NOT_DEPLOYED",
+  "production_routing_impact": "NONE_IN_PREPARE;_EXISTING_MFK_ADMIN_SERVICE_AND_DOMAIN_ONLY_IF_A_LATER_EXACT_SHA_PROMOTE_IS_GRANTED",
   "expected_behavior_change": [
-    "Admin staff PIN input remains in current React memory only and is converted to the existing PBKDF2 verifier before the staff draft or release is persisted.",
-    "A legacy raw staff PIN found in the Admin browser draft is removed from browser storage on Staff workspace mount and converted to the existing verifier shape when valid.",
-    "A cross-surface source firewall guards Admin, Owner donor, MFP Mobile and Customer against formal credential persistence in browser-readable storage, URL query parameters and logs.",
-    "The manual acceptance pack covers login, Continue, reload, second tab, background/foreground, logout and forget-device on Safari, iPhone Safari and Chrome without claiming unrun physical evidence.",
-    "Customer membership remains NOT_WIRED while existing Guest ordering remains independent and regression-gated."
+    "The complete Admin V3 interface is built as the mfk-admin client while the existing C50 v2admin Worker remains the sole backend.",
+    "Admin V3 login, remembered-device continue, session readback and logout use the C50 24-hour HttpOnly cookie contract without browser-readable session tokens.",
+    "Category, Product, server Draft, publish, version and canonical readback flows use the existing same-origin Admin APIs and canonical authority.",
+    "Client release identity and no-store asset policy prevent an old V2 or stale V3 shell from being accepted as current."
   ],
   "non_goals": [
-    "No deploy, merge, production routing, OTA, Builder, package, device or physical browser acceptance.",
-    "No second Auth Engine, Order Authority, Pricing Authority, Payment Authority, Print Authority, database or multi-store identity platform.",
-    "No Customer member login, registration, OTP, password recovery, SSO or fine-grained POS RBAC.",
-    "No implementation or invention of an off-LAN Store Kernel transport.",
-    "No change to Keeta browser client, long-lived connection, provider credential, token auto-refresh, OAuth, payload, webhook or provider mutation semantics."
+    "No deploy, merge, production switch, data write, live publish, transaction, OTA, Builder, device or physical browser acceptance in PREPARE.",
+    "No second Admin Worker, Auth Engine, config authority, database, Durable Object, R2 bucket, namespace or migration.",
+    "No Customer, MFP Pad, MFP Mobile, Owner, Order, Pricing, Payment, Fulfillment or Print behavior change.",
+    "No change to Keeta runtime, long-lived connection, token auto-refresh, provider credentials, OAuth, endpoints, bindings, payloads, webhooks or provider mutations.",
+    "No multi-store platform, SSO, OTP or speculative world-scale architecture."
   ],
-  "rollback_sha": "26eb9bb1616c708539a2fb2078cbaf4236dbc005",
+  "rollback_sha": "c50c19aa88a9bdb3874c7513bb7f51493a9beb87",
   "severity": "HARD_BLOCK"
 }
