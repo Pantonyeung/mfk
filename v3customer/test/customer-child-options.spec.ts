@@ -1,10 +1,10 @@
 import {expect,test,type Page} from '@playwright/test';
 import type {CustomerMenuSnapshot} from '../../v2customer/src/product-types';
 
-function fixture(optionalDefault=false):CustomerMenuSnapshot{
+function fixture(optionalDefault=false,singleMax=1):CustomerMenuSnapshot{
   return {revision:'CHILD-UI-FIXTURE-R1',observedAt:'2026-10-05T16:00:00.000Z',categories:[{categoryId:'FOOD',name:'Food',sortOrder:1}],products:[{
     productId:'P1',categoryId:'FOOD',name:'Published Rice',description:'Rice meal',available:true,publishedUnitPriceMinor:10000,displayPriceLabel:'HK$100.00',comboId:'COMBO',optionGroups:[
-      {optionGroupId:'SIZE',name:'Size',selection:'SINGLE',required:true,minSelections:1,maxSelections:1,defaultOptionIds:['NORMAL'],options:[{optionId:'NORMAL',name:'Normal',available:true,publishedAdjustmentMinor:200},{optionId:'ALT',name:'Alternative',available:true,publishedAdjustmentMinor:500},{optionId:'PAUSED',name:'Unavailable size',available:false,publishedAdjustmentMinor:800}]},
+      {optionGroupId:'SIZE',name:'Size',selection:'SINGLE',required:true,minSelections:1,maxSelections:singleMax,defaultOptionIds:['NORMAL'],options:[{optionId:'NORMAL',name:'Normal',available:true,publishedAdjustmentMinor:200},{optionId:'ALT',name:'Alternative',available:true,publishedAdjustmentMinor:500},{optionId:'PAUSED',name:'Unavailable size',available:false,publishedAdjustmentMinor:800}]},
       {optionGroupId:'OPTIONAL',name:'Extras',selection:'MULTI',required:false,minSelections:0,maxSelections:2,defaultOptionIds:optionalDefault?['EXTRA']:[],options:[{optionId:'EXTRA',name:'Extra',available:true,publishedAdjustmentMinor:100},{optionId:'SECOND',name:'Second Extra',available:true,publishedAdjustmentMinor:200},{optionId:'THIRD',name:'Third Extra',available:true,publishedAdjustmentMinor:300}]},
     ],
   }],combos:[{comboId:'COMBO',name:'Combo Pack',publishedBasePriceMinor:4000,mainPoolId:'MAIN',addonPoolIds:['ADDON']}],comboPools:[
@@ -12,7 +12,7 @@ function fixture(optionalDefault=false):CustomerMenuSnapshot{
     {poolId:'ADDON',name:'Addon',kind:'ADDON',addonKind:'SNACK',groups:[{groupId:'G',name:'Food choice',required:true,minSelections:1,maxSelections:1,subPools:[{subPoolId:'B',name:'Band',publishedAdjustmentMinor:300,choices:[{choiceId:'C',choiceType:'PRODUCT',productId:'P1',label:'Published Rice',available:true,publishedAdjustmentMinor:25}]}]}]},
   ]};
 }
-async function openChild(page:Page,optionalDefault=false){
+async function openChild(page:Page,optionalDefault=false,singleMax=1){
   const health={pageErrors:[] as string[],console:[] as {text:string;url:string}[],posts:[] as string[]};
   page.on('pageerror',error=>health.pageErrors.push(error.message));
   page.on('console',message=>{if(message.type()==='error'||message.type()==='warning')health.console.push({text:message.text(),url:message.location().url});});
@@ -20,7 +20,7 @@ async function openChild(page:Page,optionalDefault=false){
   await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
   await page.addInitScript(menu=>{
     (window as unknown as {__MFK_CUSTOMER_PRODUCT_PORT__:unknown}).__MFK_CUSTOMER_PRODUCT_PORT__={portId:'MFK_CUSTOMER_PORT_V1',async readSnapshot(){return {observedAt:menu.observedAt,store:{storeId:'MF01',storeName:'Fixture Store',channelAvailable:true,observedAt:menu.observedAt},menu,activeOrders:[],history:[]};}};
-  },fixture(optionalDefault));
+  },fixture(optionalDefault,singleMax));
   await page.goto('/#menu');
   await expect(page.locator('[data-customer-consumer]')).toHaveAttribute('data-customer-consumer','READY');
   await page.getByRole('button',{name:/Published Rice/}).click();
@@ -100,5 +100,30 @@ test('desktop child groups honor defaults, MULTI maximum, explicit Clear and req
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('mfk:customer:workspace:v1')!).cart[0]);
   expect(saved.combo.selections[1].optionSelections).toEqual([{optionSetId:'SIZE',optionIds:['ALT']},{optionSetId:'OPTIONAL',optionIds:[]}]);
   expect(saved.combo.selections[0].optionSelections[1].optionIds).toEqual(['EXTRA']);
+  await checkHealth(page,health);
+});
+
+test('main SINGLE with published maximum two replaces its choice while MULTI retains two independent options',async({page})=>{
+  const {main,child,health}=await openChild(page,false,2);
+  const normal=main.getByRole('radio',{name:/Normal/});
+  await normal.click();await normal.click();
+  await expect(normal).toHaveAttribute('aria-checked','true');
+  await main.getByRole('radio',{name:/Alternative/}).click();
+  await expect(normal).toHaveAttribute('aria-checked','false');
+  await expect(main.getByRole('radio',{name:/Alternative/})).toHaveAttribute('aria-checked','true');
+  await expect(child.getByRole('radio',{name:/Normal/})).toHaveAttribute('aria-checked','true');
+  const extras=main.getByRole('group',{name:'Extras',exact:true});
+  await extras.getByRole('checkbox',{name:/Extra HK\$1/}).click();
+  await extras.getByRole('checkbox',{name:/Second Extra/}).click();
+  await extras.getByRole('checkbox',{name:/Third Extra/}).click();
+  await expect(extras.getByRole('checkbox',{name:/Extra HK\$1/})).toHaveAttribute('aria-checked','true');
+  await expect(extras.getByRole('checkbox',{name:/Second Extra/})).toHaveAttribute('aria-checked','true');
+  await expect(extras.getByRole('checkbox',{name:/Third Extra/})).toHaveAttribute('aria-checked','false');
+  await expect(page.locator('.sticky-action button')).toBeEnabled();
+  await expect(page.locator('.sticky-action')).toContainText('HK$54.75');
+  await page.locator('.sticky-action button').click();
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('mfk:customer:workspace:v1')!).cart[0]);
+  expect(saved.combo.selections[0].optionSelections).toEqual([{optionSetId:'SIZE',optionIds:['ALT']},{optionSetId:'OPTIONAL',optionIds:['EXTRA','SECOND']}]);
+  expect(saved.combo.selections[1].optionSelections[0].optionIds).toEqual(['NORMAL']);
   await checkHealth(page,health);
 });
