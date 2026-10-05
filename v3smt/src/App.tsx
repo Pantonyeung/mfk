@@ -1,4 +1,4 @@
-import {useEffect,useReducer} from 'react';
+import {useEffect,useMemo,useReducer} from 'react';
 import {MfpApplicationRuntime,mfpOrderOperationsRuntimeBinding} from './order-operations-runtime.tsx';
 import {MFP_STATE_AUTHORITY,mfpSyncProjectionStore,useMfpUi} from './state-authority.ts';
 import {MfpSecurityHarness} from './security-harness.tsx';
@@ -13,7 +13,7 @@ import {createMfpCustomerFormalProviderBinding} from './customer-formal-provider
 export function V3SmtApp(){
   const {surface,setSurface}=useMfpUi();
   const [,refreshSecurity]=useReducer(value=>value+1,0);
-  const external=createMfpCustomerFormalProviderBinding({deviceId:()=>mfpSecurityPort.getSnapshot().device?.deviceId??null});
+  const external=useMemo(()=>createMfpCustomerFormalProviderBinding({deviceId:()=>mfpSecurityPort.getSnapshot().device?.deviceId??null}),[]);
 
   useEffect(()=>{
     const query=window.matchMedia('(max-width: 767px)');
