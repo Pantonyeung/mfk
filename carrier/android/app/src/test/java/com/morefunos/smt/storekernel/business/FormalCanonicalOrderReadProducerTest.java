@@ -58,6 +58,39 @@ public final class FormalCanonicalOrderReadProducerTest {
     }
 
     @Test
+    public void preservesFrozenChildOptionsInDetailAndJsonWithoutCatalogLookup() throws Exception {
+        final JSONObject state = full();
+        final JSONObject child = state.getJSONObject("normalizedIntent").getJSONArray("lines")
+            .getJSONObject(1).getJSONArray("comboSelections").getJSONObject(0);
+        child.put("optionSelections", new JSONArray().put(new JSONObject()
+            .put("optionSetId", "MILK").put("optionIds", new JSONArray().put("SOY"))));
+        final var order = FormalCanonicalOrderReadProducer.parse("MF01", "ORDER-1", 3, state.toString());
+        final var retained = order.items().get(1).comboSelections().get(0).optionSelections();
+        assertEquals("SOY", retained.get(0).optionIds().get(0));
+        assertThrows(UnsupportedOperationException.class, retained::clear);
+        assertThrows(UnsupportedOperationException.class, retained.get(0).optionIds()::clear);
+        child.getJSONArray("optionSelections").getJSONObject(0).getJSONArray("optionIds").put(0, "OAT");
+        assertEquals("SOY", FormalCanonicalOrderReadProducer.toJson(order).getJSONArray("items")
+            .getJSONObject(1).getJSONArray("comboSelections").getJSONObject(0)
+            .getJSONArray("optionSelections").getJSONObject(0).getJSONArray("optionIds").getString(0));
+        assertEquals(2500L, order.items().get(1).unitMinor());
+        assertNull(FormalCanonicalOrderReadProducer.parse("MF01", "ORDER-1", 3, full().toString())
+            .items().get(1).comboSelections().get(0).optionSelections());
+    }
+
+    @Test
+    public void rejectsMalformedPresentChildOptionHistory() throws Exception {
+        final JSONObject state = full();
+        final JSONObject child = state.getJSONObject("normalizedIntent").getJSONArray("lines")
+            .getJSONObject(1).getJSONArray("comboSelections").getJSONObject(0);
+        child.put("optionSelections", JSONObject.NULL);
+        expect("MFP_ORDER_READBACK_INVALID", state);
+        child.put("optionSelections", new JSONArray().put(new JSONObject()
+            .put("optionSetId", "MILK").put("optionIds", new JSONArray().put("SOY").put("SOY"))));
+        expect("MFP_ORDER_READBACK_INVALID", state);
+    }
+
+    @Test
     public void rejectsMissingNormalizedIntentLine() throws Exception {
         final JSONObject state = full();
         state.getJSONObject("normalizedIntent").getJSONArray("lines").remove(1);

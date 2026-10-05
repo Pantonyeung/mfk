@@ -124,6 +124,7 @@ export interface MfpComboChoiceSelection{
   readonly choiceId:string;
   readonly choiceType:'PRODUCT'|'LABEL'|'NONE';
   readonly productId?:string;
+  readonly optionSelections?:readonly MfpOptionSelection[];
 }
 
 export interface MfpMaterialPriceFact extends MfpPublishedMoneyFact{
@@ -168,7 +169,21 @@ export interface MfpComboSelectionInput{
   readonly comboId:string;
   readonly quantity:number;
   readonly note?:string;
-  readonly comboSelections?:Readonly<Record<string,readonly Readonly<{subPoolId:string;choiceId:string}>[]>>;
+  readonly comboSelections?:Readonly<Record<string,readonly MfpComboChoiceInput[]>>;
+}
+
+export interface MfpComboChoiceInput{
+  readonly subPoolId:string;
+  readonly choiceId:string;
+  readonly optionSelections?:Readonly<Record<string,readonly string[]>>;
+}
+
+export function mfpComboGroupKey(poolId:string,groupId:string){return JSON.stringify([poolId,groupId]);}
+
+function defaultOptions(product:MfpOrderingProduct){
+  return Object.freeze(Object.fromEntries(product.optionSets.map(set=>[
+    set.id,Object.freeze(set.options.filter(option=>option.sellable&&option.defaultSelected).map(option=>option.id)),
+  ])));
 }
 
 export interface MfpNormalizedOrderingIntent{
@@ -217,26 +232,13 @@ function issue(code:string,allowIncomplete:boolean,issues:string[]){
   issues.push(code);
 }
 
-function productLine(
-  catalog:MfpOrderingCatalog,
-  serviceMode:MfpServiceMode,
-  input:MfpProductSelectionInput,
-  allowIncomplete:boolean,
-):MfpOrderingDraftLine{
-  validQuantity(input.quantity);
-  const product=catalog.products.find(row=>row.productId===input.productId);
-  if(!product)throw new Error('MFP_ORDERING_PRODUCT_NOT_FOUND');
-  if(!product.sellable)throw new Error('MFP_ORDERING_PRODUCT_UNSELLABLE');
-  if(!product.priceReady||!product.publishedUnitPrice)throw new Error('MFP_ORDERING_PRICE_NOT_READY');
-  const supplied=input.optionSelections??{};
+function productOptions(
+  product:MfpOrderingProduct,supplied:Readonly<Record<string,readonly string[]>>,
+  allowIncomplete:boolean,issues:string[],facts:MfpMaterialPriceFact[],componentIdentity?:readonly string[],
+):readonly MfpOptionSelection[]{
   const knownSetIds=new Set(product.optionSets.map(set=>set.id));
   if(Object.keys(supplied).some(setId=>!knownSetIds.has(setId)))throw new Error('MFP_ORDERING_OPTION_SET_UNKNOWN');
-  const issues:string[]=[];
   const selections:MfpOptionSelection[]=[];
-  const facts:MfpMaterialPriceFact[]=[materialFact('PRODUCT_BASE',product.productId,product.publishedUnitPrice)];
-  const serviceAdjustment=product.serviceModeAdjustments[serviceMode];
-  if(serviceAdjustment)facts.push(materialFact('SERVICE_MODE',`${product.productId}:${serviceMode}`,serviceAdjustment));
-
   for(const set of product.optionSets){
     const optionIds=[...new Set(supplied[set.id]??[])];
     const selected=optionIds.map(optionId=>{
@@ -252,8 +254,30 @@ function productLine(
     if(selected.length>maximum)issue('MFP_ORDERING_OPTION_MAX_EXCEEDED',allowIncomplete,issues);
     const ordered=set.options.filter(option=>optionIds.includes(option.id));
     selections.push(Object.freeze({optionSetId:set.id,optionIds:Object.freeze(ordered.map(option=>option.id))}));
-    for(const option of ordered)facts.push(materialFact('OPTION',`${set.id}:${option.id}`,option.priceAdjustment));
+    for(const option of ordered)facts.push(materialFact('OPTION',componentIdentity
+      ?JSON.stringify([...componentIdentity,product.productId,set.id,option.id]):`${set.id}:${option.id}`,option.priceAdjustment));
   }
+  return Object.freeze(selections);
+}
+
+function productLine(
+  catalog:MfpOrderingCatalog,
+  serviceMode:MfpServiceMode,
+  input:MfpProductSelectionInput,
+  allowIncomplete:boolean,
+):MfpOrderingDraftLine{
+  validQuantity(input.quantity);
+  const product=catalog.products.find(row=>row.productId===input.productId);
+  if(!product)throw new Error('MFP_ORDERING_PRODUCT_NOT_FOUND');
+  if(!product.sellable)throw new Error('MFP_ORDERING_PRODUCT_UNSELLABLE');
+  if(!product.priceReady||!product.publishedUnitPrice)throw new Error('MFP_ORDERING_PRICE_NOT_READY');
+  const supplied=input.optionSelections??{};
+  const issues:string[]=[];
+  const facts:MfpMaterialPriceFact[]=[materialFact('PRODUCT_BASE',product.productId,product.publishedUnitPrice)];
+  const serviceAdjustment=product.serviceModeAdjustments[serviceMode];
+  if(serviceAdjustment)facts.push(materialFact('SERVICE_MODE',`${product.productId}:${serviceMode}`,serviceAdjustment));
+
+  const selections=productOptions(product,supplied,allowIncomplete,issues,facts);
 
   return Object.freeze({
     cartLineId:input.cartLineId,kind:'PRODUCT',productId:product.productId,comboId:null,
@@ -287,7 +311,7 @@ function comboLine(
   if(!combo.priceReady||!combo.publishedBasePrice)throw new Error('MFP_ORDERING_PRICE_NOT_READY');
   const groups=comboGroups(catalog,combo);
   const supplied=input.comboSelections??{};
-  const knownGroupIds=new Set(groups.map(({group})=>group.id));
+  const knownGroupIds=new Set(groups.flatMap(({pool,group})=>[group.id,mfpComboGroupKey(pool.id,group.id)]));
   if(Object.keys(supplied).some(groupId=>!knownGroupIds.has(groupId)))throw new Error('MFP_ORDERING_COMBO_GROUP_UNKNOWN');
   const issues:string[]=[];
   const selections:MfpComboChoiceSelection[]=[];
@@ -296,7 +320,8 @@ function comboLine(
   if(serviceAdjustment)facts.push(materialFact('SERVICE_MODE',`${combo.id}:${serviceMode}`,serviceAdjustment));
 
   for(const {pool,group} of groups){
-    const selected=[...new Map((supplied[group.id]??[]).map(row=>[`${row.subPoolId}:${row.choiceId}`,row])).values()];
+    const selected=[...new Map((supplied[mfpComboGroupKey(pool.id,group.id)]??supplied[group.id]??[])
+      .map(row=>[JSON.stringify([row.subPoolId,row.choiceId]),row])).values()];
     const minimum=Math.max(group.required?1:0,group.min);
     const maximum=Math.max(minimum,group.max);
     if(selected.length<minimum)issue('MFP_ORDERING_COMBO_REQUIRED_SELECTION_UNRESOLVED',allowIncomplete,issues);
@@ -312,9 +337,19 @@ function comboLine(
       if(choice.type==='PRODUCT'&&!catalog.products.some(product=>product.productId===choice.productId&&product.sellable)){
         throw new Error('MFP_ORDERING_COMBO_PRODUCT_UNAVAILABLE');
       }
+      let childOptions:readonly MfpOptionSelection[]|undefined;
+      if(choice.type==='PRODUCT'){
+        const component=catalog.products.find(product=>product.productId===choice.productId)!;
+        const options=productOptions(component,{...defaultOptions(component),...raw.optionSelections},allowIncomplete,issues,facts,
+          [pool.id,group.id,subPool.id,choice.id]);
+        if(options.length||raw.optionSelections!==undefined)childOptions=options;
+      }else if(raw.optionSelections&&Object.keys(raw.optionSelections).length){
+        throw new Error('MFP_ORDERING_OPTION_SET_UNKNOWN');
+      }
       selections.push(Object.freeze({
         poolId:pool.id,groupId:group.id,subPoolId:subPool.id,choiceId:choice.id,
         choiceType:choice.type,...(choice.productId?{productId:choice.productId}:{}),
+        ...(childOptions?{optionSelections:childOptions}:{}),
       }));
       facts.push(materialFact('COMBO_SUB_POOL',`${pool.id}:${group.id}:${subPool.id}`,subPool.priceAdjustment));
       facts.push(materialFact('COMBO_CHOICE',`${pool.id}:${group.id}:${subPool.id}:${choice.id}`,choice.priceAdjustment));
@@ -343,9 +378,12 @@ function selectedOptions(line:MfpOrderingDraftLine){
   return Object.freeze(Object.fromEntries(line.optionSelections.map(row=>[row.optionSetId,row.optionIds])));
 }
 
-function selectedComboChoices(line:MfpOrderingDraftLine){
-  const out:Record<string,{subPoolId:string;choiceId:string}[]>={};
-  for(const row of line.comboSelections)(out[row.groupId]??=[]).push({subPoolId:row.subPoolId,choiceId:row.choiceId});
+export function mfpSelectedComboChoices(line?:MfpOrderingDraftLine){
+  const out:Record<string,MfpComboChoiceInput[]>={};
+  for(const row of line?.comboSelections??[])(out[mfpComboGroupKey(row.poolId,row.groupId)]??=[]).push({
+    subPoolId:row.subPoolId,choiceId:row.choiceId,
+    ...(row.optionSelections?{optionSelections:Object.freeze(Object.fromEntries(row.optionSelections.map(option=>[option.optionSetId,option.optionIds])))}:{}),
+  });
   return Object.freeze(out);
 }
 
@@ -359,7 +397,7 @@ function rebuildLine(catalog:MfpOrderingCatalog,line:MfpOrderingDraftLine){
     :comboLine(catalog,line.serviceMode,{
       cartLineId:line.cartLineId,comboId:line.comboId!,quantity:line.quantity,
       note:line.note,
-      comboSelections:selectedComboChoices(line),
+      comboSelections:mfpSelectedComboChoices(line),
     },true);
 }
 
@@ -379,9 +417,7 @@ export function createMfpOrderingDomain(catalog:MfpOrderingCatalog):MfpOrderingD
     defaultProductSelection(productId){
       const product=catalog.products.find(row=>row.productId===productId);
       if(!product)throw new Error('MFP_ORDERING_PRODUCT_NOT_FOUND');
-      return Object.freeze(Object.fromEntries(product.optionSets.map(set=>[
-        set.id,Object.freeze(set.options.filter(option=>option.sellable&&option.defaultSelected).map(option=>option.id)),
-      ])));
+      return defaultOptions(product);
     },
     addProduct(draft,input,options){
       return replaceLine(draft,productLine(catalog,draft.serviceMode,input,Boolean(options?.allowIncomplete)),false);

@@ -12,6 +12,7 @@ import {
   isMfpDiningWarning,
   mfpOrderLane,
   type MfpCanonicalOrder,
+  type MfpCanonicalOrderItem,
   type MfpCanonicalOrdersReadModel,
   type MfpFormalOrderCheckoutPart,
   type MfpOrderLane,
@@ -100,6 +101,12 @@ function OrderActionForm({order,form,tenders,onSubmit,onClose}:{
   </section></div>;
 }
 
+export function MfpComboHistorySelections({selections}:{selections:MfpCanonicalOrderItem['comboSelections']}){
+  return <>{selections?.map(child=><small key={JSON.stringify([child.poolId,child.groupId,child.subPoolId,child.choiceId])}>
+    {child.productId??child.choiceId}{child.optionSelections?.map(set=><span key={set.optionSetId}> · {set.optionIds.join(' · ')}</span>)}
+  </small>)}</>;
+}
+
 function OrderDetail({order,tenders,onOperation,onSplit,printSession,surface}:{
   order:MfpCanonicalOrder;tenders:readonly MfpTenderConfig[];onOperation:(operation:MfpOrderOperation)=>void;onSplit:(order:MfpCanonicalOrder)=>void;
   printSession?:MfpPrintHardwareSession;surface:MfpOrderingSurface;
@@ -111,7 +118,7 @@ function OrderDetail({order,tenders,onOperation,onSplit,printSession,surface}:{
   return <aside className="mfp-order-detail" data-order-id={order.orderId} aria-label={`訂單 ${order.displayNumber} 詳情`}>
     <header><div><small>{sourceLabel(order.source)} · 正式訂單</small><h2>#{order.displayNumber}</h2></div><span>{fulfillmentLabels[order.fulfillmentState]}</span></header>
     <dl><div><dt>用餐方式</dt><dd>{order.serviceMode==='DINE_IN'?'堂食':'外賣'}</dd></div><div><dt>付款</dt><dd>{order.effectiveTenderId}</dd></div><div><dt>已確認</dt><dd>{formatMoney(order.recognizedAmountMinor)}</dd></div><div><dt>未收</dt><dd>{formatMoney(order.outstandingAmountMinor)}</dd></div>{order.eta?<div><dt>預計完成</dt><dd>{order.eta.minutes} 分鐘 · {new Date(order.eta.readyAt).toLocaleTimeString('zh-HK',{hour:'2-digit',minute:'2-digit'})}</dd></div>:null}</dl>
-    <section className="mfp-order-items"><h3>商品</h3>{order.items.map(item=><article key={item.lineId}><div><b>{item.name}</b>{item.options?.map(option=><small key={option}>{option}</small>)}{item.note?<small>{item.note}</small>:null}</div><span>×{item.quantity}</span><strong>{formatMoney(item.unitMinor*item.quantity)}</strong></article>)}</section>
+    <section className="mfp-order-items"><h3>商品</h3>{order.items.map(item=><article key={item.lineId}><div><b>{item.name}</b>{item.options?.map(option=><small key={option}>{option}</small>)}<MfpComboHistorySelections selections={item.comboSelections}/>{item.note?<small>{item.note}</small>:null}</div><span>×{item.quantity}</span><strong>{formatMoney(item.unitMinor*item.quantity)}</strong></article>)}</section>
     {order.modificationState==='CUSTOMER_CONFIRMATION_REQUIRED'?<p className="mfp-operation-warning">等候客人確認改單</p>:null}
     {order.cancelNoticeIntent==='CANCEL_NOTICE_REQUIRED'?<><p className="mfp-operation-warning">需要一張正式取消通知單</p>{printSession?<MfpCancelNoticeAction orderId={order.orderId} session={printSession}/>:null}</>:null}
     {order.humanCommunicationRequired?<p className="mfp-operation-warning">需要人手通知製作區；不會自動補印更正單</p>:null}

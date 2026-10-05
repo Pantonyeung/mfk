@@ -161,6 +161,7 @@ describe('MFP V3 A4 shared ordering domain',()=>{
     expect(draft.lines[0]?.comboSelections).toEqual([{
       poolId:'POOL-MAIN',groupId:'GROUP-MAIN',subPoolId:'BAND-1',choiceId:'CHOICE-P1',
       choiceType:'PRODUCT',productId:'P1',
+      optionSelections:[{optionSetId:'sauce',optionIds:['normal']}],
     }]);
     expect(draft.lines[0]?.previewUnitMinor).toBe(5200);
   });

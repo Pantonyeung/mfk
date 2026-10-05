@@ -11,6 +11,9 @@ import {MfpCheckoutWorkspace} from './checkout-workspace.tsx';
 import {
   createMfpOrderingDomain,
   markMfpDraftForFormalRevalidation,
+  mfpComboGroupKey,
+  mfpSelectedComboChoices,
+  type MfpComboChoiceInput,
   type MfpComboSelectionInput,
   type MfpOrderingCatalog,
   type MfpOrderingDomain,
@@ -55,14 +58,6 @@ function freshness(snapshot:MfpSyncSnapshot){
 
 function optionRecord(line?:MfpOrderingDraftLine){
   return Object.fromEntries((line?.optionSelections??[]).map(selection=>[selection.optionSetId,[...selection.optionIds]]));
-}
-
-function comboRecord(line?:MfpOrderingDraftLine){
-  const out:Record<string,{subPoolId:string;choiceId:string}[]>={};
-  for(const selection of line?.comboSelections??[])(out[selection.groupId]??=[]).push({
-    subPoolId:selection.subPoolId,choiceId:selection.choiceId,
-  });
-  return out;
 }
 
 function ProductEditor({domain,draft,product,line,canDraft,onSave,onClose}:{
@@ -111,7 +106,7 @@ function ProductEditor({domain,draft,product,line,canDraft,onSave,onClose}:{
   </section>;
 }
 
-function ComboEditor({domain,draft,comboId,line,canDraft,onSave,onClose}:{
+export function ComboEditor({domain,draft,comboId,line,canDraft,onSave,onClose}:{
   domain:MfpOrderingDomain;draft:MfpOrderingDraft;comboId:string;line?:MfpOrderingDraftLine;
   canDraft:boolean;onSave:(input:MfpComboSelectionInput)=>void;onClose:()=>void;
 }){
@@ -120,7 +115,7 @@ function ComboEditor({domain,draft,comboId,line,canDraft,onSave,onClose}:{
     .map(id=>domain.catalog.comboPools.find(pool=>pool.id===id)).filter((pool):pool is NonNullable<typeof pool>=>Boolean(pool));
   const [quantity,setQuantity]=useState(line?.quantity??1);
   const [note,setNote]=useState(line?.note??'');
-  const [selected,setSelected]=useState<Record<string,{subPoolId:string;choiceId:string}[]>>(()=>comboRecord(line));
+  const [selected,setSelected]=useState<Record<string,MfpComboChoiceInput[]>>(()=>mfpSelectedComboChoices(line));
   const input:MfpComboSelectionInput={cartLineId:line?.cartLineId??'PREVIEW',comboId,quantity,note,comboSelections:selected};
   const preview=useMemo(()=>{
     try{
@@ -134,6 +129,14 @@ function ComboEditor({domain,draft,comboId,line,canDraft,onSave,onClose}:{
     const next=exists?values.filter(row=>row.subPoolId!==subPoolId||row.choiceId!==choiceId):[...values,{subPoolId,choiceId}];
     return {...current,[groupId]:max===1?next.slice(-1):next.slice(0,max)};
   });
+  const toggleChildOption=(groupKey:string,child:MfpComboChoiceInput,product:MfpOrderingProduct,setId:string,optionId:string)=>setSelected(current=>{
+    const options={...domain.defaultProductSelection(product.productId),...child.optionSelections};
+    const set=product.optionSets.find(row=>row.id===setId)!;
+    const values=options[setId]??[];
+    const next=values.includes(optionId)?values.filter(id=>id!==optionId):set.selection==='SINGLE'?[optionId]:[...values,optionId].slice(0,set.max);
+    return {...current,[groupKey]:(current[groupKey]??[]).map(row=>row.subPoolId===child.subPoolId&&row.choiceId===child.choiceId
+      ?{...row,optionSelections:{...options,[setId]:next}}:row)};
+  });
   return <section className="mfp-config" role="dialog" aria-modal="true" aria-labelledby="mfp-combo-config-title">
     <header><div><small>套餐選項</small><h2 id="mfp-combo-config-title">{combo.name}</h2></div><button type="button" autoFocus aria-label="關閉套餐設定" onClick={onClose}>×</button></header>
     <div className="mfp-config-scroll"><div className="mfp-quantity" aria-label="數量"><span>{formatMoney(combo.publishedBasePrice?.amountMinor??null)}</span><button type="button" onClick={()=>setQuantity(Math.max(1,quantity-1))}>−</button><strong>{quantity}</strong><button type="button" onClick={()=>setQuantity(quantity+1)}>＋</button></div>
@@ -141,11 +144,29 @@ function ComboEditor({domain,draft,comboId,line,canDraft,onSave,onClose}:{
       <legend><strong>{group.name}</strong><span>{group.required?'必選':'可選'} · {group.min}–{group.max}</span></legend>
       {group.subPools.map(subPool=><div key={subPool.id} className="mfp-sub-pool"><p><b>{subPool.name}</b><span>{formatMoney(subPool.priceAdjustment.amountMinor)}</span></p><div className="mfp-choice-grid">
         {subPool.choices.map(choice=>{
-          const active=(selected[group.id]??[]).some(row=>row.subPoolId===subPool.id&&row.choiceId===choice.id);
+          const active=(selected[mfpComboGroupKey(pool.id,group.id)]??[]).some(row=>row.subPoolId===subPool.id&&row.choiceId===choice.id);
           return <button type="button" key={choice.id} aria-pressed={active} disabled={!choice.sellable} className={active?'active':''}
-            onClick={()=>toggle(group.id,subPool.id,choice.id,group.max)}><b>{choice.label}</b><small>{choice.sellable?formatMoney(choice.priceAdjustment.amountMinor):'暫停供應'}</small></button>;
+            onClick={()=>toggle(mfpComboGroupKey(pool.id,group.id),subPool.id,choice.id,group.max)}><b>{choice.label}</b><small>{choice.sellable?formatMoney(choice.priceAdjustment.amountMinor):'暫停供應'}</small></button>;
         })}
       </div></div>)}
+      {(selected[mfpComboGroupKey(pool.id,group.id)]??[]).map(child=>{
+        const choice=group.subPools.find(row=>row.id===child.subPoolId)?.choices.find(row=>row.id===child.choiceId);
+        const product=choice?.type==='PRODUCT'?domain.catalog.products.find(row=>row.productId===choice.productId):undefined;
+        if(!product?.optionSets.length)return null;
+        const options={...domain.defaultProductSelection(product.productId),...child.optionSelections};
+        return <div className="mfp-combo-child-options" key={JSON.stringify([child.subPoolId,child.choiceId])}>
+          <h3>{product.name}</h3>{product.optionSets.map(set=><fieldset key={set.id}>
+            <legend><strong>{set.name}</strong><span>{set.required?'必選':'可選'} · {set.min}–{set.max}</span></legend>
+            <div className="mfp-choice-grid">{set.options.map(option=>{
+              const active=(options[set.id]??[]).includes(option.id);
+              return <button type="button" key={option.id} aria-pressed={active} disabled={!option.sellable}
+                className={active?'active':''} onClick={()=>toggleChildOption(mfpComboGroupKey(pool.id,group.id),child,product,set.id,option.id)}>
+                <b>{option.name}</b><small>{formatMoney(option.priceAdjustment.amountMinor)}</small>
+              </button>;
+            })}</div>
+          </fieldset>)}
+        </div>;
+      })}
     </fieldset>))}<label className="mfp-note">備註<textarea maxLength={200} value={note} onChange={event=>setNote(event.target.value)} placeholder="可留空"/></label></div>
     <footer><div><small title="LOCAL_PREVIEW_FROM_PUBLISHED_FACTS">餐點預計金額</small><strong>{formatMoney(preview?.previewUnitMinor??null)}</strong>{preview?.issues.map(code=><span key={code}>{code}</span>)}</div>
       <button type="button" disabled={!canDraft||!preview} onClick={()=>onSave(input)}>{line?'儲存修改':preview?.state==='READY'?'加入本單':'加入本單 · 選項未齊'}</button>
