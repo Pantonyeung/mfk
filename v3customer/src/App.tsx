@@ -362,12 +362,11 @@ export function CustomerV3App(){
 
   return <div className="shell" data-customer-consumer={consumerState.connection}>
     <Header onOpenStore={()=>setShowStore(true)} onNavigate={navigate} storeLabel={published?(published.store?.channelAvailable?'線上接單資料已連接':'線上接單暫停'):undefined} storeState={published?(published.store?.channelAvailable?'open':'closed'):undefined}/>
-    {(consumerState.connection==='ERROR'||consumerState.connection==='LOADING')&&<div className="network-banner" role="status">{consumerState.connection==='LOADING'?'正在讀取門店資料…':'門店資料暫時未接通；已保存的草稿仍可查看，示範內容不會建立訂單。'}<button type="button" disabled={consumerState.connection==='LOADING'} onClick={()=>void consumer.refresh()}>重試門店資料</button></div>}
-    {published&&<div className="network-banner" role="status">已接入門店菜單及訂單資料；會員、推廣等其餘畫面仍是示範。{consumerState.connection!=='READY'?'目前未能更新，請重試；不會自動落單。':''}</div>}
     {!online&&<div className="network-banner" role="status">暫時離線・部分資料可能未更新</div>}
     <aside className="acceptance-notice" aria-label="Customer V3 驗收狀態" data-customer-acceptance={CUSTOMER_ACCEPTANCE.mode} data-customer-build={CUSTOMER_BUILD_IDENTITY.buildId}>
       <strong>{published?'Customer V3・門店菜單與訂單資料':'Customer V3・示範畫面／門店服務未接駁'}</strong>
       <p>{published?customerConsumerNotice(true):CUSTOMER_ACCEPTANCE.notice}</p>
+      {(consumerState.connection==='ERROR'||consumerState.connection==='LOADING')&&<p role="status">{consumerState.connection==='LOADING'?'正在讀取門店資料…':'門店資料暫時未接通；已保存的草稿仍可查看，示範內容不會建立訂單。'}<button type="button" disabled={consumerState.connection==='LOADING'} onClick={()=>void consumer.refresh()}>重試門店資料</button></p>}
       <details><summary>版本及來源</summary><span>Build: {CUSTOMER_BUILD_IDENTITY.buildId}</span><span>Source: {CUSTOMER_BUILD_IDENTITY.sourceCommit}{CUSTOMER_BUILD_IDENTITY.sourceDirty?' (working tree)':''}</span><span>Content SHA-256: {CUSTOMER_BUILD_IDENTITY.sourceDigest}</span><span>Built: {CUSTOMER_BUILD_IDENTITY.builtAt}</span></details>
     </aside>
     <main className={route==='home'?'':'destination-main'}>{screen}</main>

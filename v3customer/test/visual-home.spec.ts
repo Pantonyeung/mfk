@@ -52,6 +52,10 @@ test('published consumer preserves one submission across reload and reads the sa
   await page.reload();
   await expect(page.getByText('訂單顯示編號 D005',{exact:true})).toBeVisible();
   await expect(page.getByText('HK$206.00',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'返回',exact:true}).click();
+  await expect(page.getByText('D005',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'查看詳情',exact:true}).click();
+  await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
   expect(errors).toEqual([]);
   await page.screenshot({path:'../../audit/customer-consumer-readback.png',fullPage:false});
 });
