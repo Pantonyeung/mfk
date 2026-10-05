@@ -48,6 +48,9 @@ export type MfpStaffLoginResult=
   |Readonly<{state:'EXPIRED'|'REVOKED'|'UNAUTHORIZED'|'UNKNOWN'}>;
 
 export interface MfpSecurityAuthority{
+  pairDevice?(device:MfpDeviceIdentity,pairingCode:string):Promise<MfpDeviceIdentity>;
+  revokeDevice?(device:MfpDeviceIdentity):Promise<MfpDeviceIdentity>;
+  fetchNativeConfig?(device:MfpDeviceIdentity):Promise<Readonly<Record<string,unknown>>>;
   readDeviceAuthorization(device:MfpDeviceIdentity):Promise<MfpDeviceIdentity>;
   loginStaff(input:Readonly<{staffId:string;proof:string;deviceId:string;storeId:string}>):Promise<MfpStaffLoginResult>;
   readStaffSession(input:Readonly<{staffSessionRef:string;deviceId:string;storeId:string}>):Promise<MfpStaffSession>;
@@ -57,6 +60,9 @@ export interface MfpSecurityAuthority{
 type UnboundCommand=Omit<MfpStoreKernelCommandEnvelope,'deviceId'|'staffSessionRef'>;
 
 export interface MfpSecurityPort{
+  pairDevice?(pairingCode:string):Promise<MfpDeviceIdentity>;
+  revokeDevice?():Promise<MfpDeviceIdentity>;
+  fetchNativeConfig?():Promise<Readonly<Record<string,unknown>>>;
   getSnapshot():Readonly<{
     device:MfpDeviceIdentity|null;
     session:MfpStaffSession|null;
@@ -144,6 +150,7 @@ export function createMfpSecurityPort(input:{
   let sessionState:MfpStaffSessionState='UNAUTHORIZED';
   let sessionOperation=0;
   let authenticationGeneration=0;
+  let deviceOperation=0;
 
   const persistIdentity=async(value:MfpDeviceIdentity)=>{
     await input.metadataStore.write(Object.freeze({...value,status:'UNKNOWN'}));
@@ -199,6 +206,22 @@ export function createMfpSecurityPort(input:{
   };
 
   return Object.freeze({
+    async pairDevice(pairingCode:string){
+      const current=requireDevice();if(!input.authority.pairDevice)throw new Error('MFP_PAIRING_BINDING_UNAVAILABLE');
+      const operation=++deviceOperation;const authorized=validateDevice(await input.authority.pairDevice(current,pairingCode),input,'MFP_DEVICE_AUTHORIZATION_INVALID');
+      if(operation!==deviceOperation)throw new Error('MFP_DEVICE_AUTHORIZATION_SUPERSEDED');
+      if(authorized.deviceId!==current.deviceId||authorized.installationId!==current.installationId)throw new Error('MFP_DEVICE_AUTHORIZATION_IDENTITY_MISMATCH');
+      device=authorized;await persistIdentity(device);return device;
+    },
+    async revokeDevice(){
+      const current=requireDevice();if(!input.authority.revokeDevice)throw new Error('MFP_DEVICE_REVOKE_BINDING_UNAVAILABLE');
+      const operation=++deviceOperation;sessionOperation++;authenticationGeneration++;session=undefined;sessionState='REVOKED';device=Object.freeze({...current,status:'UNKNOWN'});
+      const revoked=validateDevice(await input.authority.revokeDevice(current),input,'MFP_DEVICE_AUTHORIZATION_INVALID');
+      if(operation!==deviceOperation)throw new Error('MFP_DEVICE_AUTHORIZATION_SUPERSEDED');
+      if(revoked.deviceId!==current.deviceId||revoked.installationId!==current.installationId||revoked.status!=='REVOKED')throw new Error('MFP_DEVICE_AUTHORIZATION_IDENTITY_MISMATCH');
+      device=revoked;await persistIdentity(device);return device;
+    },
+    async fetchNativeConfig(){const current=requireDevice();if(!input.authority.fetchNativeConfig)throw new Error('MFP_CONFIG_NATIVE_BINDING_UNAVAILABLE');return input.authority.fetchNativeConfig(current);},
     getSnapshot(){
       return Object.freeze({device:device??null,session:session??null,sessionState});
     },
@@ -221,12 +244,16 @@ export function createMfpSecurityPort(input:{
     },
     async refreshDeviceAuthorization(){
       const current=requireDevice();
+      const operation=++deviceOperation;
       try{
-        device=validateDevice(await input.authority.readDeviceAuthorization(current),input,'MFP_DEVICE_AUTHORIZATION_INVALID');
+        const authorized=validateDevice(await input.authority.readDeviceAuthorization(current),input,'MFP_DEVICE_AUTHORIZATION_INVALID');
+        if(operation!==deviceOperation)throw new Error('MFP_DEVICE_AUTHORIZATION_SUPERSEDED');
+        device=authorized;
         if(device.deviceId!==current.deviceId||device.installationId!==current.installationId)throw new Error('MFP_DEVICE_AUTHORIZATION_IDENTITY_MISMATCH');
         await persistIdentity(device);
         return device;
       }catch(error){
+        if(operation!==deviceOperation)throw error;
         device=Object.freeze({...current,lastSeenAt:now(),status:'UNKNOWN'});
         try{await persistIdentity(device);}catch{/* In-memory UNKNOWN still fails closed. */}
         throw error;

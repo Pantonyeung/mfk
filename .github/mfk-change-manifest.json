@@ -1,7 +1,25 @@
 {
   "version": 1,
-  "capability": "MFP_V3_UNIFIED_SOURCE_INTEGRATION_2026_10_03",
-  "base_sha": "2e32fb87b2c84801b11a5ea6b2102a00f2a3104c",
+  "capability": "MFK_WAVE1_DEVICE_BOOTSTRAP_CONFIG_PROJECTION_WIP_HANDOFF_R1",
+  "base_sha": "4e0b84d5828c4787f4b6167ca6df869bd5c53d0a",
+  "historical_aggregate_comparison_base": "2e32fb87b2c84801b11a5ea6b2102a00f2a3104c",
+  "wip_handoff": {
+    "work_id": "MFK-VERTICAL-SLICE-1-CASH-ORDER-R1",
+    "commander_comment": "5992387504",
+    "implementation_decision_comment": "5991477998",
+    "branch": "work/MFK-S4-FRONTLINE-OPERATIONS-R1",
+    "source_base": "4e0b84d5828c4787f4b6167ca6df869bd5c53d0a",
+    "status": "WIP_NOT_SOURCE_ACCEPTABLE",
+    "server": "PRIOR_FOCUSED_RUN_55_OF_55_PASS_NOT_EXACT_WIP_RERUN",
+    "frontend": "5_FAIL_PRESERVED",
+    "native": "NOT_VERIFIED_WINDOWS_MEMORY_ALLOCATION_FAILURE",
+    "scope": "Existing product/test bytes preserved; documentation/manifest handoff only",
+    "deployment": "NOT_AUTHORIZED",
+    "ota": "NOT_AUTHORIZED",
+    "merge": "NOT_AUTHORIZED",
+    "schema_migration": "NONE",
+    "handoff": "docs/handoff/MFK_WAVE1_DEVICE_BOOTSTRAP_CONFIG_PROJECTION_WIP_2026-10-05.md"
+  },
   "reviewed_main_sha": "2e32fb87b2c84801b11a5ea6b2102a00f2a3104c",
   "source_refs": {
     "admin_v3": "5954f301c684e795453d622790ca11acae8dfe79",
@@ -19,6 +37,16 @@
     "customer_truthful_acceptance_base": "34ce775f72712208676f9ce4f0653e0921338d89"
   },
   "allowed_paths": [
+    "carrier/android/app/src/main/java/com/morefunos/smt/storekernel/business/MfpDeviceBootstrapController.java",
+    "carrier/android/app/src/main/java/com/morefunos/smt/storekernel/business/MfpNativeConfigProjection.java",
+    "carrier/android/app/src/main/java/com/morefunos/smt/storekernel/business/MfpNativeCredentialStore.java",
+    "carrier/android/app/src/main/java/com/morefunos/smt/storekernel/business/MfpNativeSecurityProducer.java",
+    "carrier/android/app/src/test/java/com/morefunos/smt/storekernel/NativeBootstrapProjectionIntegrationTest.java",
+    "contracts/native-config-projection-v1.ts",
+    "v3admin/src/device-bootstrap.test.ts",
+    "v3smt/src/security-native.test.ts",
+    "v3smt/src/security-native.ts",
+    "docs/handoff/MFK_WAVE1_DEVICE_BOOTSTRAP_CONFIG_PROJECTION_WIP_2026-10-05.md",
     ".github/mfk-change-manifest.json",
     ".github/scripts/test-v3-release-preflight.mjs",
     ".github/scripts/test-v3smt-guards.mjs",
@@ -444,7 +472,7 @@
     "No claim that source/fixture/SQL checks replace native Android, live provider or physical acceptance.",
     "No main overwrite/merge, force-push, new credentials or persistent access, OTA, transactions or physical printing. Parent reviewed this release branch for non-force publication and preflight; actual deployment requires parent inspection of real preservation metadata."
   ],
-  "rollback_sha": "48db835ed71385ce0bf781f8387e74b6c1c7c26b",
+  "rollback_sha": "4e0b84d5828c4787f4b6167ca6df869bd5c53d0a",
   "severity": "HARD_BLOCK",
   "historical_source_base_sha": "3c6c00d032eec121f1b6f1a9c059a3215c572ef0",
   "previous_integration_checkpoint_sha": "48db835ed71385ce0bf781f8387e74b6c1c7c26b",

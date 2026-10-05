@@ -47,6 +47,39 @@ public final class FormalAdminConfigProducer {
         return applyEnvelope(envelope, acceptedObservedAt, 1);
     }
 
+    /** Both same-publish projections commit in the existing single Room transaction/writer. */
+    public CompletableFuture<ApplyResult> applyNativeProjections(String businessJson,String securityJson,String observedAt){
+        final MfpNativeConfigProjection business=MfpNativeConfigProjection.parse(businessJson,MfpNativeConfigProjection.BUSINESS,storeId);
+        final MfpNativeConfigProjection security=MfpNativeConfigProjection.parse(securityJson,MfpNativeConfigProjection.SECURITY,storeId);business.sameSource(security);
+        instant(observedAt,"ADMIN_CONFIG_OBSERVED_AT_INVALID");
+        try{
+            final JSONObject state=new JSONObject().put("schema",SCHEMA).put("storeId",storeId).put("revision",business.sourceRevision).put("publishedAt",business.publishedAt).put("adminFingerprint",business.adminFingerprint).put("fingerprint",business.sourceFingerprint).put("snapshot",business.payload).put("nativeBusinessProjection",business.wire());
+            final TenderPolicy policy=parseTenderPolicy(business.payload.get("posTenders"));
+            final Envelope envelope=new Envelope(business.sourceRevision,business.sourceFingerprint,state.toString(),policy.sourceRevision,policy.tenders);
+            final JSONArray keys=new JSONArray().put(new JSONObject().put("aggregateType",AGGREGATE_TYPE).put("aggregateId",storeId)).put(new JSONObject().put("aggregateType",TENDER_POLICY_AGGREGATE_TYPE).put("aggregateId",storeId)).put(new JSONObject().put("aggregateType",MfpNativeSecurityProducer.SECURITY_AGGREGATE).put("aggregateId",storeId));
+            return coordinator.snapshot(StoreKernelContract.parseAggregateSnapshot(new JSONObject().put("protocolVersion",1).put("type",StoreKernelContract.AGGREGATE_SNAPSHOT).put("requestId","NATIVE-CONFIG-READ").put("storeId",storeId).put("keys",keys))).thenCompose(snapshot->{
+                final var current=snapshot.items.get(0);final var tender=snapshot.items.get(1);final var currentSecurity=snapshot.items.get(2);
+                try{
+                    if(current.found){JSONObject previous=new JSONObject(current.stateJson);long revision=previous.getLong("revision");if(business.sourceRevision<revision)return failed("ADMIN_CONFIG_SOURCE_REVISION_ROLLBACK");
+                        if(business.sourceRevision==revision){
+                            if(!business.sourceFingerprint.equals(previous.getString("fingerprint")))return failed("ADMIN_CONFIG_SOURCE_REVISION_CONFLICT");
+                            if(previous.has("nativeBusinessProjection")){
+                                final MfpNativeConfigProjection stored=MfpNativeConfigProjection.parse(previous.getJSONObject("nativeBusinessProjection").toString(),MfpNativeConfigProjection.BUSINESS,storeId);
+                                if(!stored.digest.equals(business.digest))return failed("MFP_PROJECTION_REVISION_CONFLICT");
+                                if(currentSecurity.found){final MfpNativeConfigProjection oldSecurity=MfpNativeConfigProjection.parse(currentSecurity.stateJson,MfpNativeConfigProjection.SECURITY,storeId);business.sameSource(oldSecurity);if(!oldSecurity.digest.equals(security.digest))return failed("MFP_PROJECTION_REVISION_CONFLICT");if(tenderProjectionCurrent(tender,envelope))return CompletableFuture.completedFuture(new ApplyResult(business.sourceRevision,business.sourceFingerprint,current.revision,tender.revision,true));}
+                            }
+                        }
+                    }
+                    validateTenderPolicyTransition(tender,envelope);
+                    final String commandId="NATIVE-CONFIG-"+MfpNativeConfigProjection.sha(business.digest+"\n"+security.digest);
+                    final JSONArray mutations=new JSONArray().put(new JSONObject().put("aggregateType",AGGREGATE_TYPE).put("aggregateId",storeId).put("expectedRevision",current.revision).put("state",state)).put(new JSONObject().put("aggregateType",TENDER_POLICY_AGGREGATE_TYPE).put("aggregateId",storeId).put("expectedRevision",tender.revision).put("state",projectedTenderPolicy(envelope,tender.revision+1))).put(new JSONObject().put("aggregateType",MfpNativeSecurityProducer.SECURITY_AGGREGATE).put("aggregateId",storeId).put("expectedRevision",currentSecurity.revision).put("state",security.wire()));
+                    final JSONObject result=new JSONObject().put("schema","mfp.native-config.apply.result.v1").put("sourceRevision",business.sourceRevision).put("sourceFingerprint",business.sourceFingerprint).put("businessDigest",business.digest).put("securityDigest",security.digest);
+                    return coordinator.commit(StoreKernelContract.parseCommit(new JSONObject().put("protocolVersion",1).put("type",StoreKernelContract.COMMIT).put("requestId",commandId).put("commandId",commandId).put("storeId",storeId).put("operationId",OPERATION_ID).put("idempotencyKey",commandId).put("requestFingerprint",MfpNativeConfigProjection.sha(business.digest+"\n"+security.digest)).put("result",result).put("traceId","TRACE-"+commandId).put("committedAt",observedAt).put("mutations",mutations).put("outbox",new JSONArray()))).thenApply(committed->new ApplyResult(business.sourceRevision,business.sourceFingerprint,current.revision+1,tender.revision+1,committed.replayed));
+                }catch(JSONException invalid){return failed("MFP_PROJECTION_STORED_STATE_INVALID");}
+            });
+        }catch(JSONException invalid){return failed("MFP_PROJECTION_INVALID");}
+    }
+
     private CompletableFuture<ApplyResult> applyEnvelope(Envelope envelope, String observedAt, int remainingRetries) {
         final String requestId = "ADMIN-CONFIG-READ-" + envelope.fingerprint;
         final StoreKernelContract.AggregateSnapshotRequest snapshotRequest;

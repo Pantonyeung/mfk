@@ -1,5 +1,19 @@
 # MFP V3 unified source integration | 2026-10-03
 
+## Current bounded WIP handoff override | 2026-10-05
+
+Owner instruction and #660 Commander 5992387504 authorize this same Work-ID
+`MFK-VERTICAL-SLICE-1-CASH-ORDER-R1` to preserve and publish existing WIP only,
+on original branch `work/MFK-S4-FRONTLINE-OPERATIONS-R1`, exact source base
+`4e0b84d5828c4787f4b6167ca6df869bd5c53d0a`. This explicit branch-local
+override supersedes historical branch/publication pointers below for this handoff
+only. The implementation decision remains #660/5991477998; no further product
+or test-expectation changes are authorized now. Commit/push once, non-force,
+keep a Draft PR and stop. No deploy, OTA, merge, Cash Order or Wave 2.
+Status: WIP / NOT SOURCE_ACCEPTABLE; server prior run 55/55 PASS,
+frontend 5 FAIL, Native NOT VERIFIED. Full evidence and successor boundary:
+`docs/handoff/MFK_WAVE1_DEVICE_BOOTSTRAP_CONFIG_PROJECTION_WIP_2026-10-05.md`.
+
 Status: CURRENT / CONTROLLING FOR THIS CANDIDATE ONLY
 Branch: `work/MFP-V3-UNIFIED-INTEGRATION-2026-10-03`
 Mode: PREPARE; LOCAL SOURCE INTEGRATION ONLY

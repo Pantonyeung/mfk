@@ -3,6 +3,7 @@ import {validateSmtProjectionBatch} from '../contracts/smt-projection-v1.ts';
 import {MFK_ADMIN_REFUND_SCHEMA,validateAdminRefundEvent} from '../contracts/admin-refund-v1.ts';
 import {KeetaRuntimeStore} from './keeta-runtime.ts';
 import {CustomerRuntimeStore} from './customer-runtime.ts';
+import {createNativeConfigProjection} from '../contracts/native-config-projection-v1.ts';
 export {KeetaRuntimeStore,CustomerRuntimeStore};
 
 const JSON_HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store'};
@@ -934,6 +935,107 @@ function customerPublicSnapshot(active,customerOrders=[],runtimeSellability=[]){
 export class AdminSyncStore{
   constructor(state,env){this.state=state;this.env=env;}
 
+  nativeDeviceIdentity(value){
+    const keys=['storeId','deviceId','installationId','deviceClass'];
+    if(!value||keys.some(key=>typeof value[key]!=='string'||!value[key]||!(/^[A-Za-z0-9_-]{1,160}$/.test(value[key])))||!['PAD','MOBILE'].includes(value.deviceClass))throw new Error('MFP_DEVICE_IDENTITY_INVALID');
+    return Object.fromEntries(keys.map(key=>[key,value[key]]));
+  }
+  devicePublic(record){
+    const {storeId,deviceId,installationId,deviceClass,status,revision,approvalRef,authorizedAt,expiresAt}=record;
+    return {schema:'mfp.device-authorization.v1',storeId,deviceId,installationId,deviceClass,status,revision,approvalRef,authorizedAt,expiresAt};
+  }
+  isNativeDeviceRequest(request){
+    // Origin is a rejection fence, not proof. Credential + exact server record is proof.
+    return !request.headers.has('origin')&&!request.headers.has('sec-fetch-site')&&!request.headers.has('sec-fetch-mode')&&!request.headers.has('referer');
+  }
+  async readNativeDevice(request,identity,storage=this.state.storage){
+    const credential=request.headers.get('x-mfp-device-credential')||'';
+    if(!/^[a-f0-9]{64}$/.test(credential))return null;
+    const record=await storage.get('mfp:device:'+identity.deviceId);
+    if(!record||Object.keys(identity).some(key=>record[key]!==identity[key])||record.credentialHash!==await sha256(credential)||record.expiresAt<=Date.now())return null;
+    return record;
+  }
+  async nativeDeviceRoute(request,url){
+    const action=url.pathname.slice('/mfp-device/'.length);
+    const methods={approval:'POST',pair:'POST',readback:'GET',revoke:'POST',business:'GET',security:'GET',ack:'POST'};
+    if(!methods[action])return json({code:'NOT_FOUND'},404);
+    if(request.method!==methods[action])return json({code:'METHOD_NOT_ALLOWED'},405);
+    let identity,input;
+    try{
+      identity=this.nativeDeviceIdentity(Object.fromEntries(['storeId','deviceId','installationId','deviceClass'].map(key=>[key,url.searchParams.get(key)])));
+      if(request.method==='POST'){
+        if(Number(request.headers.get('content-length')||0)>16384)return json({code:'MFP_DEVICE_BODY_TOO_LARGE'},413);
+        const raw=await request.text();if(raw.length>16384)return json({code:'MFP_DEVICE_BODY_TOO_LARGE'},413);input=JSON.parse(raw);
+        const bodyIdentity=this.nativeDeviceIdentity(input);if(Object.keys(identity).some(key=>bodyIdentity[key]!==identity[key]))return json({code:'MFP_DEVICE_IDENTITY_MISMATCH'},400);
+      }
+    }catch{return json({code:'MFP_DEVICE_IDENTITY_INVALID'},400);}
+    const adminAction=action==='approval'||action==='revoke'&&request.headers.has('x-mfk-admin-session');
+    let owner;
+    if(adminAction){
+      if(request.headers.get('origin')!==ADMIN_ORIGIN||request.headers.get('sec-fetch-site')&&request.headers.get('sec-fetch-site')!=='same-origin')return json({code:'MFP_DEVICE_APPROVAL_UNAUTHORIZED'},401);
+      owner=await this.readAdminBrowserSession(request);
+      if(!owner)return json({code:'MFP_DEVICE_APPROVAL_UNAUTHORIZED'},401);
+      if(owner.role!=='OWNER')return json({code:'MFP_DEVICE_APPROVAL_FORBIDDEN'},403);
+      const active=await this.state.storage.get('active');if(active?.storeId!==identity.storeId)return json({code:'MFP_DEVICE_STORE_MISMATCH'},403);
+    }else if(!this.isNativeDeviceRequest(request))return json({code:'MFP_NATIVE_ONLY'},403);
+    if(action==='approval'){
+      const pairingCode=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+      const codeHash=await sha256(pairingCode),approvalRef='MFP-APPROVAL-'+crypto.randomUUID(),expiresAt=Date.now()+300000;
+      // Same existing DO, no namespace/schema change. Atomic approval consumes only its current CAS.
+      // https://developers.cloudflare.com/durable-objects/api/legacy-kv-storage-api/#transaction
+      await this.state.storage.transaction(async txn=>{
+        const previous=await txn.get('mfp:device:'+identity.deviceId);
+        await txn.put('mfp:pair:'+codeHash,{...identity,approvalRef,approvedBy:owner.staffId,expiresAt,expectedRevision:previous?.revision||0});
+      });
+      return json({pairingCode,approvalRef,expiresAt},201);
+    }
+    if(action==='pair'){
+      if(!/^[a-f0-9]{64}$/.test(input.pairingCode||''))return json({code:'MFP_PAIRING_UNAUTHORIZED'},401);
+      const pairKey='mfp:pair:'+await sha256(input.pairingCode);
+      const credential=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),credentialHash=await sha256(credential);
+      const authorization=await this.state.storage.transaction(async txn=>{
+        const approval=await txn.get(pairKey),previous=await txn.get('mfp:device:'+identity.deviceId);
+        if(!approval||approval.expiresAt<=Date.now()||Object.keys(identity).some(key=>approval[key]!==identity[key])||(previous?.revision||0)!==approval.expectedRevision)return null;
+        if(previous?.status==='AUTHORIZED')return null;
+        const record={...identity,status:'AUTHORIZED',revision:(previous?.revision||0)+1,approvalRef:approval.approvalRef,authorizedAt:new Date().toISOString(),expiresAt:Date.now()+30*24*60*60*1000,credentialHash};
+        await txn.delete(pairKey);await txn.put('mfp:device:'+identity.deviceId,record);return this.devicePublic(record);
+      });
+      return authorization?json({credential,authorization},201):json({code:'MFP_PAIRING_UNAUTHORIZED'},401);
+    }
+    if(action==='revoke'){
+      const revoked=await this.state.storage.transaction(async txn=>{
+        const record=owner?await txn.get('mfp:device:'+identity.deviceId):await this.readNativeDevice(request,identity,txn);
+        if(!record||Object.keys(identity).some(key=>record[key]!==identity[key]))return {status:401};
+        if(input.expectedRevision!==record.revision)return {status:409};
+        if(record.status==='REVOKED')return {status:200,authorization:this.devicePublic(record)};
+        const updated={...record,status:'REVOKED',revision:record.revision+1};await txn.put('mfp:device:'+identity.deviceId,updated);return {status:200,authorization:this.devicePublic(updated)};
+      });
+      return revoked.authorization?json({authorization:revoked.authorization}):json({code:revoked.status===409?'MFP_DEVICE_REVISION_CONFLICT':'MFP_DEVICE_UNAUTHORIZED'},revoked.status);
+    }
+    const record=await this.readNativeDevice(request,identity);
+    if(!record)return json({code:'MFP_DEVICE_UNAUTHORIZED'},401);
+    if(action==='readback')return json({authorization:this.devicePublic(record)});
+    if(record.status!=='AUTHORIZED')return json({code:'MFP_DEVICE_REVOKED'},401);
+    const active=await this.state.storage.get('active');
+    if(!active)return json({code:'ADMIN_CONFIG_NOT_PUBLISHED'},404);
+    if(active.storeId!==identity.storeId)return json({code:'MFP_DEVICE_STORE_MISMATCH'},401);
+    if(url.searchParams.has('sourceFingerprint')&&url.searchParams.get('sourceFingerprint')!==active.fingerprint)return json({code:'MFP_CONFIG_SOURCE_CHANGED'},409);
+    try{
+      if(action==='business'||action==='security')return json(await createNativeConfigProjection(active,action==='business'?'BUSINESS':'SECURITY'));
+      if(action==='ack'){
+        const ack=validateMfkAdminConfigAck(input),business=await createNativeConfigProjection(active,'BUSINESS'),security=await createNativeConfigProjection(active,'SECURITY');
+        if(ack.storeId!==identity.storeId||ack.deviceId!==identity.deviceId||ack.revision!==active.revision||ack.fingerprint!==active.fingerprint||ack.publishedAt!==active.publishedAt||input.businessDigest!==business.digest||input.securityDigest!==security.digest)return json({code:'MFP_CONFIG_ACK_SOURCE_MISMATCH'},409);
+        const acknowledged=await this.state.storage.transaction(async txn=>{
+          const latest=await txn.get('active'),device=await txn.get('mfp:device:'+identity.deviceId);
+          if(latest?.fingerprint!==active.fingerprint||device?.status!=='AUTHORIZED'||device?.revision!==record.revision)return false;
+          const acks=await txn.get('acks')||{};acks[identity.deviceId]={...ack,businessDigest:business.digest,securityDigest:security.digest};await txn.put('acks',acks);return true;
+        });
+        return acknowledged?json({state:'ACKED',ack}):json({code:'MFP_CONFIG_SOURCE_CHANGED'},409);
+      }
+    }catch(error){return json({code:error instanceof Error&&/^[A-Z0-9_]+$/.test(error.message)?error.message:'MFP_NATIVE_PROJECTION_INVALID'},422);}
+    return json({code:'NOT_FOUND'},404);
+  }
+
   async authorizePublish(request){
     const origin=request.headers.get('origin');
     const site=request.headers.get('sec-fetch-site');
@@ -1519,6 +1621,7 @@ export class AdminSyncStore{
 
   async fetch(request){
     const url=new URL(request.url);
+    if(url.pathname.startsWith('/mfp-device/'))return this.nativeDeviceRoute(request,url);
     if(v3ConfigurationWriteBlocked(url.pathname,request.method,this.env.MFP_V3_CONFIG_WRITES_ENABLED))return json({code:'V3_CONFIG_PRESERVATION_READ_ONLY',state:'LOCKED'},423);
     if(url.pathname==='/authorize-admin'){
       if(!await this.authorizeAdminRead(request))return json({code:'ADMIN_READ_UNAUTHORIZED'},401);
@@ -2198,6 +2301,14 @@ export default {
 
     // Generic native/projection admission has not been accepted. No public full-envelope access.
     if(url.pathname.startsWith('/api/admin-sync/')||url.pathname.startsWith('/api/projection/'))return json({code:'V3_GENERIC_PROVIDER_NOT_BOUND',state:'UNAVAILABLE'},503,cors(request));
+
+    if(url.pathname.startsWith('/api/mfp-device/')){
+      // Dedicated credential-scoped routes only. No CORS for native/security reads.
+      const storeId=url.searchParams.get('storeId');
+      if(!storeId||!(/^[A-Za-z0-9_-]{1,64}$/.test(storeId)))return json({code:'MFP_DEVICE_STORE_ID_INVALID'},400);
+      const target=new URL(request.url);target.pathname='/mfp-device/'+url.pathname.slice('/api/mfp-device/'.length);
+      return env.ADMIN_SYNC.get(env.ADMIN_SYNC.idFromName(storeId)).fetch(new Request(target,request));
+    }
 
     if(v3ConfigurationWriteBlocked(url.pathname,request.method,env.MFP_V3_CONFIG_WRITES_ENABLED))return json({code:'V3_CONFIG_PRESERVATION_READ_ONLY',state:'LOCKED'},423,cors(request));
 

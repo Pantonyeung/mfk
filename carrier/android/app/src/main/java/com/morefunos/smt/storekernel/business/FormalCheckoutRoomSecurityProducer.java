@@ -115,12 +115,18 @@ public final class FormalCheckoutRoomSecurityProducer
                 acceptedDeviceId,
                 acceptedSessionRef
             );
-            return coordinator.snapshot(snapshotRequest(
-                "MFP-SECURITY-CANONICAL-READ",
-                acceptedStoreId,
+            final List<Key> keys = new ArrayList<>(List.of(
                 new Key(DEVICE_AGGREGATE_TYPE, acceptedDeviceId),
                 new Key(OWNER_AGGREGATE_TYPE, seed.ownerAuthorizationRef),
                 new Key(SESSION_AGGREGATE_TYPE, acceptedSessionRef)
+            ));
+            if (seed.securityProjectionDigest != null) {
+                keys.add(new Key(MfpNativeSecurityProducer.SECURITY_AGGREGATE, acceptedStoreId));
+            }
+            return coordinator.snapshot(snapshotRequest(
+                "MFP-SECURITY-CANONICAL-READ",
+                acceptedStoreId,
+                keys.toArray(new Key[0])
             )).thenApply(snapshot -> validateSnapshot(
                 snapshot,
                 acceptedStoreId,
@@ -138,7 +144,7 @@ public final class FormalCheckoutRoomSecurityProducer
         String sessionRef,
         String ownerAuthorizationRef
     ) {
-        if (snapshot.items.size() != 3) throw failure("MFP_SECURITY_SNAPSHOT_INVALID");
+        if (snapshot.items.size() != 3 && snapshot.items.size() != 4) throw failure("MFP_SECURITY_SNAPSHOT_INVALID");
         final StoreKernelTransactionCoordinator.AggregateSnapshotItem deviceItem = item(
             snapshot, 0, DEVICE_AGGREGATE_TYPE, deviceId
         );
@@ -155,6 +161,17 @@ public final class FormalCheckoutRoomSecurityProducer
         final ParsedDevice device = parseDevice(deviceItem, storeId, deviceId);
         final ParsedOwner owner = parseOwner(ownerItem, storeId, ownerAuthorizationRef, deviceId);
         final ParsedSession session = parseSession(sessionItem, storeId, deviceId, sessionRef);
+        final JSONObject deviceState = object(deviceItem.stateJson, "DEVICE_UNKNOWN");
+        if (deviceState.has("expiresAt") && exactLong(deviceState.opt("expiresAt"), "DEVICE_UNKNOWN") <= clock.getAsLong()) {
+            throw failure("DEVICE_EXPIRED");
+        }
+        if (session.securityProjectionDigest != null) {
+            if (snapshot.items.size() != 4) throw failure("STAFF_AUTH_CONFIGURATION_MISSING");
+            final var securityItem = item(snapshot, 3, MfpNativeSecurityProducer.SECURITY_AGGREGATE, storeId);
+            if (!securityItem.found || !session.securityProjectionDigest.equals(
+                text(object(securityItem.stateJson, "STAFF_AUTH_CONFIGURATION_INVALID"), "digest", "STAFF_AUTH_CONFIGURATION_INVALID")
+            )) throw failure("STAFF_SESSION_SECURITY_REVISION_REVOKED");
+        }
         if (!ownerAuthorizationRef.equals(session.ownerAuthorizationRef)) {
             throw failure("OWNER_AUTHORIZATION_REF_MISMATCH");
         }
@@ -204,11 +221,12 @@ public final class FormalCheckoutRoomSecurityProducer
             throw failure(observation.code().name());
         }
 
-        final List<StoreKernelContract.AggregateReadDependency> dependencies = List.of(
+        final List<StoreKernelContract.AggregateReadDependency> dependencies = new ArrayList<>(List.of(
             dependency(deviceItem),
             dependency(ownerItem),
             dependency(sessionItem)
-        );
+        ));
+        if (session.securityProjectionDigest != null) dependencies.add(dependency(snapshot.items.get(3)));
         return new SecuritySnapshot(
             new SecurityEvidence(
                 deviceId,
@@ -305,7 +323,8 @@ public final class FormalCheckoutRoomSecurityProducer
             exactLong(state.opt("expiresAtEpochMs"), "SESSION_INVALID"),
             text(state, "ownerAuthorizationRef", "OWNER_AUTHORIZATION_MISSING"),
             exactLong(state.opt("ownerAuthorizationRevision"), "OWNER_AUTHORIZATION_MISSING"),
-            text(state, "ownerAuthorizationDeviceId", "OWNER_AUTHORIZATION_MISSING")
+            text(state, "ownerAuthorizationDeviceId", "OWNER_AUTHORIZATION_MISSING"),
+            state.has("securityProjectionDigest") ? text(state, "securityProjectionDigest", "STAFF_AUTH_CONFIGURATION_INVALID") : null
         );
     }
 
@@ -507,6 +526,7 @@ public final class FormalCheckoutRoomSecurityProducer
         long expiresAtEpochMs,
         String ownerAuthorizationRef,
         long ownerAuthorizationRevision,
-        String ownerAuthorizationDeviceId
+        String ownerAuthorizationDeviceId,
+        String securityProjectionDigest
     ) { }
 }

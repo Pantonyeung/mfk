@@ -1,5 +1,17 @@
 # Unified V3 source candidate handoff | 2026-10-03
 
+## Current WIP source handoff override | 2026-10-05
+
+Current Work-ID: `MFK-VERTICAL-SLICE-1-CASH-ORDER-R1`.
+Original branch: `work/MFK-S4-FRONTLINE-OPERATIONS-R1`.
+Exact source BASE: `4e0b84d5828c4787f4b6167ca6df869bd5c53d0a`.
+Owner-directed #660/5992387504 supersedes inherited branch/publication pointers
+below for one non-force WIP source handoff only. Preserve existing product/test
+bytes and failures; keep Draft PR. Do not repair, deploy, OTA, merge or enter
+Cash Order. Server prior run 55/55 PASS; frontend 5 FAIL; Native NOT VERIFIED.
+See `docs/handoff/MFK_WAVE1_DEVICE_BOOTSTRAP_CONFIG_PROJECTION_WIP_2026-10-05.md`
+and the exact-WIP #660 return for commit/PR/readback. This is not SOURCE_ACCEPTABLE.
+
 Current branch: `work/MFP-V3-UNIFIED-INTEGRATION-2026-10-03`.
 Read `COMMANDER_CURRENT.md` for exact sources and authority. Detailed collision resolution, verification and remaining provider gates are recorded in `docs/handoff/MFP_V3_UNIFIED_SOURCE_INTEGRATION_2026-10-03.md`.
 

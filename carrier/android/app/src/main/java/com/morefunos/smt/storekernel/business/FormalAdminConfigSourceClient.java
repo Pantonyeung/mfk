@@ -14,6 +14,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * Performs one explicit native read of the canonical Admin active envelope.
@@ -26,6 +28,45 @@ public final class FormalAdminConfigSourceClient {
 
     public interface Transport {
         CompletableFuture<HttpResponse> get(URI uri);
+    }
+
+    public interface NativeTransport {
+        CompletableFuture<HttpResponse> request(URI uri,String method,String body);
+    }
+    public static final class DeviceIdentity {
+        public final String storeId,deviceId,installationId,deviceClass;
+        public DeviceIdentity(String store,String device,String installation,String deviceClass){
+            this.storeId=identifier(store);this.deviceId=identifier(device);this.installationId=identifier(installation);this.deviceClass=identifier(deviceClass);
+            if(!"PAD".equals(deviceClass)&&!"MOBILE".equals(deviceClass))throw new IllegalArgumentException("MFP_DEVICE_CLASS_INVALID");
+        }
+        public JSONObject json()throws JSONException{return new JSONObject().put("storeId",storeId).put("deviceId",deviceId).put("installationId",installationId).put("deviceClass",deviceClass);}
+        public String query(){return "storeId="+urlEncode(storeId)+"&deviceId="+urlEncode(deviceId)+"&installationId="+urlEncode(installationId)+"&deviceClass="+deviceClass;}
+    }
+    /** Result deliberately contains identities/digests only, never either raw payload. */
+    public record ProjectionFetchResult(long sourceRevision,String sourceFingerprint,String businessDigest,String securityDigest,boolean replayed){}
+
+    public CompletableFuture<ProjectionFetchResult> fetchNativeProjections(DeviceIdentity identity,NativeTransport nativeTransport,FormalAdminConfigProducer producer){
+        if(!activeUri.getRawQuery().equals("storeId="+urlEncode(identity.storeId)))return failed("MFP_CONFIG_DEVICE_STORE_MISMATCH");
+        final URI businessUri=nativeUri("business",identity,"");
+        return nativeTransport.request(businessUri,"GET",null).thenCompose(response->{
+            final MfpNativeConfigProjection business=MfpNativeConfigProjection.parse(nativeBody(response),MfpNativeConfigProjection.BUSINESS,identity.storeId);
+            return nativeTransport.request(nativeUri("security",identity,"&sourceFingerprint="+urlEncode(business.sourceFingerprint)),"GET",null).thenCompose(securityResponse->{
+                final MfpNativeConfigProjection security=MfpNativeConfigProjection.parse(nativeBody(securityResponse),MfpNativeConfigProjection.SECURITY,identity.storeId);business.sameSource(security);
+                final Instant observedAt=clock.get();if(observedAt==null)return failed("ADMIN_CONFIG_SOURCE_CLOCK_INVALID");
+                // Existing producer's durable atomic receipt precedes every ACK, including retry replay.
+                return producer.applyNativeProjections(nativeBody(response),nativeBody(securityResponse),observedAt.toString()).thenCompose(applied->{
+                    try{
+                        final JSONObject ack=identity.json().put("schema","MFK_ADMIN_CONFIG_ACK_V1").put("revision",business.sourceRevision).put("fingerprint",business.sourceFingerprint).put("publishedAt",business.publishedAt).put("appliedAt",observedAt.toString()).put("disposition",applied.replayed?"IDEMPOTENT":"APPLIED").put("businessDigest",business.digest).put("securityDigest",security.digest);
+                        return nativeTransport.request(nativeUri("ack",identity,""),"POST",ack.toString()).thenApply(ackResponse->{nativeBody(ackResponse);return new ProjectionFetchResult(business.sourceRevision,business.sourceFingerprint,business.digest,security.digest,applied.replayed);});
+                    }catch(JSONException impossible){return failed("MFP_CONFIG_ACK_ENCODING_FAILED");}
+                });
+            });
+        });
+    }
+    private URI nativeUri(String action,DeviceIdentity identity,String suffix){return activeUri.resolve("/api/mfp-device/"+action+"?"+identity.query()+suffix);}
+    private static String nativeBody(HttpResponse response){
+        if(response==null||response.status!=200)throw new IllegalStateException("MFP_NATIVE_CONFIG_HTTP_"+(response==null?0:response.status));
+        if(response.body==null||response.body.getBytes(StandardCharsets.UTF_8).length>MAX_ENVELOPE_BYTES)throw new IllegalStateException("MFP_NATIVE_CONFIG_BODY_INVALID");return response.body;
     }
 
     interface EnvelopeSink {
