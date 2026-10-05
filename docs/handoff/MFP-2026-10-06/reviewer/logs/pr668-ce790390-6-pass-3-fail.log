@@ -1,0 +1,57 @@
+PASS both actual Admin projectors deliver defaults and ordinary required/default pricing
+PASS per-set clear, whole-child empty defaults, required clear and ordinary maximum
+PASS same child product and local IDs keep full pool identity and price each option once
+PASS DTO parser, durable workspace and frozen history copy preserve child groups and explicit clears
+PASS later configured defaults do not replace saved selections or clears in quote/repair
+PASS legacy addon-only flat-options reorder still retains its existing amount and absent grouped fields
+V2_EDIT expected=3440 actual=3540
+FAIL existing V2 restored-cart edit pricing does not charge main option a second time
+Expected values to be strictly equal:
+
+3540 !== 3440
+
+REORDER_CHILD_OPTIONS [{"poolId":"MAIN","optionSelections":[{"optionSetId":"SIZE","optionIds":["A"]},{"optionSetId":"MILK","optionIds":["M"]}]},{"poolId":"ADDON","optionSelections":[{"optionSetId":"SIZE","optionIds":["A"]},{"optionSetId":"MILK","optionIds":["M"]}]}]
+FAIL existing client reorder preserves main/addon grouped choices and optional clear
+Expected values to be strictly deep-equal:
++ actual - expected
+... Skipped lines
+
+  [
+    [
+      {
+        optionIds: [
+          'A'
+...
+      {
++       optionIds: [
++         'M'
++       ],
+-       optionIds: [],
+        optionSetId: 'MILK'
+      }
+    ],
+    [
+      {
+        optionIds: [
++         'A'
+-         'B'
+        ],
+        optionSetId: 'SIZE'
+      },
+      {
++       optionIds: [
++         'M'
++       ],
+-       optionIds: [],
+        optionSetId: 'MILK'
+      }
+    ]
+  ]
+
+REORDER_PRICE expected=3440 actual=3580 issues=1
+FAIL existing client reorder uses unchanged catalog price exactly once without false repair
+Expected values to be strictly equal:
+
+3580 !== 3440
+
+{"sha":"ce790390d7683180792f88f77fad2bc96e28b2d1","passed":6,"failed":3}

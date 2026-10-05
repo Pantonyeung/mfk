@@ -1,0 +1,10 @@
+ACTUAL_SOURCE_SHA 1d1fd2b2d6f789299cd096c799c5be89ef270026
+PASS actual Admin envelope/browser-readback producer compatibility and provenance
+PASS exact signed facts, authoritative optionCenter and partial required defaults
+PASS inactive rows, unready base and combo child facts retain published behavior
+PASS projected defaults and nested rows are detached and immutable
+PASS concurrent reads share one promise; transport failure retains LKG and recovery works
+PASS mapping failures retain LKG and a subsequent explicit read succeeds
+PASS completion subscriber refresh coalesces active read and releases it afterward
+PASS existing HTTP route returns actual produced readback without writes
+WORKER2 ADAPTER FUNCTIONAL: 8 passed, 0 failed; synthetic published reads only

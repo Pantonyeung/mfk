@@ -1,0 +1,14 @@
+ACTUAL_SOURCE_SHA b2b8be7c23998838f64bba221508cc79a71959d0
+PASS configured defaults and repeated child identity
+PASS required without defaults
+PASS explicit empty overrides required default
+PASS optional explicit empty does not reapply default
+PASS MULTI min/max exact boundary
+PASS below child min
+PASS above child max
+PASS same product in distinct pools keeps separate overrides
+PASS combo takeaway +1 once without child standalone/service price
+PASS resolved nested selections detach from caller
+PASS plain combo regression
+PASS ordinary product default regression
+WORKER2 FUNCTIONAL ACCEPTANCE: 12 passed, 0 failed; pure resolver only

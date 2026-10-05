@@ -1,0 +1,5 @@
+ACTUAL_SOURCE_SHA b17d874ee0d4dafa6515c582594cae917ec38aa5
+PASS real durable writer saves pending identity/cart before the only POST, then reload reads original canonical facts
+PASS real durable PAY_AT_STORE NOT_CONNECTED retry keeps submission and idempotency IDs after reload
+PASS last good catalog remains readable after provider failure while a new order cannot be submitted
+3 independent production-persistence cases passed

@@ -1,0 +1,403 @@
+{
+  "saved": {
+    "lineId": "bd985ee8-8925-4b87-9edf-ce430a955c33",
+    "productId": "P1",
+    "productName": "Published Rice",
+    "quantity": 2,
+    "selections": [
+      {
+        "optionGroupId": "SIZE",
+        "optionId": "NORMAL",
+        "optionName": "Normal",
+        "publishedAdjustmentMinor": 200
+      }
+    ],
+    "optionSelections": [],
+    "createdAt": "2026-10-05T18:59:47.583Z",
+    "publishedUnitPriceMinor": 5175,
+    "combo": {
+      "comboId": "COMBO",
+      "comboName": "Combo Pack",
+      "publishedBasePriceMinor": 4000,
+      "selections": [
+        {
+          "poolId": "MAIN",
+          "groupId": "G",
+          "subPoolId": "B",
+          "choiceId": "C",
+          "choiceType": "PRODUCT",
+          "choiceLabel": "Published Rice",
+          "productId": "P1",
+          "publishedAdjustmentMinor": 350,
+          "optionSelections": [
+            {
+              "optionSetId": "SIZE",
+              "optionIds": [
+                "NORMAL"
+              ]
+            },
+            {
+              "optionSetId": "OPTIONAL",
+              "optionIds": []
+            }
+          ]
+        },
+        {
+          "poolId": "ADDON",
+          "groupId": "G",
+          "subPoolId": "B",
+          "choiceId": "C",
+          "choiceType": "PRODUCT",
+          "choiceLabel": "Published Rice",
+          "productId": "P1",
+          "publishedAdjustmentMinor": 825,
+          "optionSelections": [
+            {
+              "optionSetId": "SIZE",
+              "optionIds": [
+                "ALT"
+              ]
+            },
+            {
+              "optionSetId": "OPTIONAL",
+              "optionIds": []
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "results": [
+    {
+      "producer": "v2admin",
+      "history": {
+        "orderId": "SYNTHETIC-HISTORY",
+        "displayCode": "H001",
+        "completedAt": "2026-10-05T18:00:00.000Z",
+        "itemSummary": "Captured published rice",
+        "amountLabel": "HK$103.50",
+        "historicalLines": [
+          {
+            "name": "Captured published rice",
+            "quantity": 2,
+            "historicalUnitLabel": "HK$51.75",
+            "historicalLineTotalLabel": "HK$103.50"
+          }
+        ],
+        "reorderIntent": [
+          {
+            "productId": "P1",
+            "productName": "Published Rice",
+            "quantity": 2,
+            "optionSelections": [],
+            "selections": [
+              {
+                "optionGroupId": "SIZE",
+                "optionId": "NORMAL",
+                "optionName": "Normal"
+              }
+            ],
+            "combo": {
+              "comboId": "COMBO",
+              "comboName": "Combo Pack",
+              "selections": [
+                {
+                  "poolId": "MAIN",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "NORMAL"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                },
+                {
+                  "poolId": "ADDON",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "ALT"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "reorderPriceFacts": [
+          {
+            "intentIndex": 0,
+            "historicalPublishedUnitMinor": 5175
+          }
+        ],
+        "reorderEligible": true
+      },
+      "reordered": {
+        "cart": [
+          {
+            "lineId": "REORDER-desktop",
+            "productId": "P1",
+            "productName": "Published Rice",
+            "quantity": 2,
+            "selections": [
+              {
+                "optionGroupId": "SIZE",
+                "optionId": "NORMAL",
+                "optionName": "Normal",
+                "publishedAdjustmentMinor": 200
+              }
+            ],
+            "combo": {
+              "comboId": "COMBO",
+              "comboName": "Combo Pack",
+              "publishedBasePriceMinor": 4000,
+              "selections": [
+                {
+                  "poolId": "MAIN",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "publishedAdjustmentMinor": 350,
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "NORMAL"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                },
+                {
+                  "poolId": "ADDON",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "publishedAdjustmentMinor": 825,
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "ALT"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "optionSelections": [],
+            "createdAt": "2026-10-05T18:30:00.000Z",
+            "publishedUnitPriceMinor": 5175
+          }
+        ],
+        "issues": [],
+        "currentMenuRevision": "2"
+      }
+    },
+    {
+      "producer": "v3admin",
+      "history": {
+        "orderId": "SYNTHETIC-HISTORY",
+        "displayCode": "H001",
+        "completedAt": "2026-10-05T18:00:00.000Z",
+        "itemSummary": "Captured published rice",
+        "amountLabel": "HK$103.50",
+        "historicalLines": [
+          {
+            "name": "Captured published rice",
+            "quantity": 2,
+            "historicalUnitLabel": "HK$51.75",
+            "historicalLineTotalLabel": "HK$103.50"
+          }
+        ],
+        "reorderIntent": [
+          {
+            "productId": "P1",
+            "productName": "Published Rice",
+            "quantity": 2,
+            "optionSelections": [],
+            "selections": [
+              {
+                "optionGroupId": "SIZE",
+                "optionId": "NORMAL",
+                "optionName": "Normal"
+              }
+            ],
+            "combo": {
+              "comboId": "COMBO",
+              "comboName": "Combo Pack",
+              "selections": [
+                {
+                  "poolId": "MAIN",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "NORMAL"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                },
+                {
+                  "poolId": "ADDON",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "ALT"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "reorderPriceFacts": [
+          {
+            "intentIndex": 0,
+            "historicalPublishedUnitMinor": 5175
+          }
+        ],
+        "reorderEligible": true
+      },
+      "reordered": {
+        "cart": [
+          {
+            "lineId": "REORDER-desktop",
+            "productId": "P1",
+            "productName": "Published Rice",
+            "quantity": 2,
+            "selections": [
+              {
+                "optionGroupId": "SIZE",
+                "optionId": "NORMAL",
+                "optionName": "Normal",
+                "publishedAdjustmentMinor": 200
+              }
+            ],
+            "combo": {
+              "comboId": "COMBO",
+              "comboName": "Combo Pack",
+              "publishedBasePriceMinor": 4000,
+              "selections": [
+                {
+                  "poolId": "MAIN",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "publishedAdjustmentMinor": 350,
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "NORMAL"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                },
+                {
+                  "poolId": "ADDON",
+                  "groupId": "G",
+                  "subPoolId": "B",
+                  "choiceId": "C",
+                  "choiceType": "PRODUCT",
+                  "choiceLabel": "Published Rice",
+                  "productId": "P1",
+                  "publishedAdjustmentMinor": 825,
+                  "optionSelections": [
+                    {
+                      "optionSetId": "SIZE",
+                      "optionIds": [
+                        "ALT"
+                      ]
+                    },
+                    {
+                      "optionSetId": "OPTIONAL",
+                      "optionIds": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "optionSelections": [],
+            "createdAt": "2026-10-05T18:30:00.000Z",
+            "publishedUnitPriceMinor": 5175
+          }
+        ],
+        "issues": [],
+        "currentMenuRevision": "2"
+      }
+    }
+  ],
+  "health": {
+    "pageErrors": [],
+    "httpPostCount": 0,
+    "externalArtworkIntentionallyBlocked": true
+  },
+  "reviewedSourceSha": "b4ae57a86d187bd58427ef6d09e487464da316b5",
+  "scope": "LOCAL FUNCTIONAL TEST / NOT DEPLOYED; helper plus workspace reload, no Jar reorder button"
+}

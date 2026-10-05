@@ -1,0 +1,15 @@
+<testsuite name="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-10-05T16:30:21.874Z" hostname="local-functional-review" time="0.292">
+  <properties />
+  <testcase name="preservesFrozenChildOptionsInDetailAndJsonWithoutCatalogLookup" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.03" />
+  <testcase name="retainsSelectionsByLineIdWhenNormalizedIntentLinesAreReordered" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.025" />
+  <testcase name="rejectsPresentEmptyNormalizedIntentLines" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.025" />
+  <testcase name="rejectsDuplicateNormalizedIntentLineIds" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.022" />
+  <testcase name="rejectsExtraNormalizedIntentLine" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.022" />
+  <testcase name="leavesAbsentSubmissionAndSelectionHistoryAbsentInsteadOfInventingIt" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.023" />
+  <testcase name="rejectsMissingNormalizedIntentLine" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.026" />
+  <testcase name="projectsFullRetainedConsumerShapeWithoutInventingDiningState" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.02" />
+  <testcase name="rejectsMisKeyedNormalizedIntentLineWithEqualLineCount" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.021" />
+  <testcase name="rejectsIdentityMoneyLineAndUnsupportedIntentCorruption" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.024" />
+  <testcase name="rejectsPresentNullNormalizedIntentInsteadOfTreatingItAsLegacyAbsence" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.023" />
+  <testcase name="rejectsMalformedPresentChildOptionHistory" classname="com.morefunos.smt.storekernel.business.FormalCanonicalOrderReadProducerTest" time="0.022" />
+  </testsuite>
