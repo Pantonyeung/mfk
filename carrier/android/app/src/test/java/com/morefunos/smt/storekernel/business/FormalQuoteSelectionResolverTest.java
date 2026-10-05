@@ -14,6 +14,7 @@ public final class FormalQuoteSelectionResolverTest {
         plainAndDefaultOptions();
         optionMembershipAndCardinality();
         comboSelectionsAndIdentity();
+        comboChildOptions();
         pricesAndQuantities();
         preservesIdentifierBounds();
         unsupportedFieldsAndSharedBands();
@@ -105,7 +106,77 @@ public final class FormalQuoteSelectionResolverTest {
         }
         var nestedLine = combo(1);
         for (Object selected : list(nestedLine.get("comboSelections"))) object(selected).put("productId", "p1");
-        rejects("FORMAL_QUOTE_COMBO_COMPONENT_OPTIONS_UNSUPPORTED", () -> resolve(nested, nestedLine, "dine-in"));
+        equal(6000L, resolve(nested, nestedLine, "dine-in").unitMinor());
+    }
+
+    private static void comboChildOptions() {
+        var root = comboChildFixture();
+        var line = comboChildLine(2);
+        var defaulted = resolve(root, line, "dine-in");
+        equal(6000L, defaulted.unitMinor());
+        equal(12000L, defaulted.lineTotalMinor());
+        equal(7, new java.util.HashSet<>(defaulted.materialFactIds()).size());
+        equal(List.of(selection("milk", "oat")), object(defaulted.comboSelections().get(0)).get("optionSelections"));
+        var main = object(list(line.get("comboSelections")).get(0));
+        main.put("optionSelections", List.of(selection("milk", "soy")));
+        var explicit = resolve(root, line, "dine-in");
+        equal(6100L, explicit.unitMinor());
+        equal(12200L, explicit.lineTotalMinor());
+        equal(6200L, resolve(root, line, "takeaway").unitMinor()); // combo service policy once; no child base/service charge
+        equal(List.of(selection("milk", "soy")), explicit.comboSelections().get(0).get("optionSelections"));
+        equal(List.of(selection("milk", "oat")), explicit.comboSelections().get(1).get("optionSelections"));
+        main.put("optionSelections", List.of(selection("milk")));
+        rejects("FORMAL_QUOTE_OPTION_CARDINALITY", () -> resolve(root, line, "dine-in"));
+        equal(List.of(selection("milk", "soy")), explicit.comboSelections().get(0).get("optionSelections"));
+        main.put("optionSelections", List.of(selection("milk", "oat", "soy")));
+        rejects("FORMAL_QUOTE_OPTION_CARDINALITY", () -> resolve(root, line, "dine-in"));
+        main.put("optionSelections", List.of(selection("milk", "missing")));
+        rejects("FORMAL_QUOTE_OPTION_NOT_FOUND", () -> resolve(root, line, "dine-in"));
+        main.put("optionSelections", List.of(selection("foreign", "oat")));
+        rejects("FORMAL_QUOTE_OPTION_NOT_LINKED", () -> resolve(root, line, "dine-in"));
+        main.put("optionSelections", List.of(selection("milk", "soy", "soy")));
+        rejects("FORMAL_QUOTE_SELECTION_DUPLICATE", () -> resolve(root, line, "dine-in"));
+        var multi = comboChildFixture();
+        var set = object(list(object(multi.get("optionCenter")).get("sets")).get(0));
+        set.put("selection", "MULTI"); set.put("min", 2); set.put("max", 2);
+        object(list(object(multi.get("optionCenter")).get("productLinks")).get(0)).put("defaultOptionIds", List.of("oat", "soy"));
+        equal(6600L, resolve(multi, comboChildLine(1), "dine-in").unitMinor());
+        var under = comboChildLine(1);
+        object(list(under.get("comboSelections")).get(0)).put("optionSelections", List.of(selection("milk", "oat")));
+        rejects("FORMAL_QUOTE_OPTION_CARDINALITY", () -> resolve(multi, under, "dine-in"));
+        var extraOptions = new ArrayList<>(list(set.get("options")));
+        extraOptions.add(map("id", "almond", "name", "Almond", "active", true, "priceAdjustment", "4.00"));
+        set.put("options", extraOptions);
+        object(list(under.get("comboSelections")).get(0)).put("optionSelections", List.of(selection("milk", "oat", "soy", "almond")));
+        rejects("FORMAL_QUOTE_OPTION_CARDINALITY", () -> resolve(multi, under, "dine-in"));
+        var optional = comboChildFixture();
+        var optionalSet = object(list(object(optional.get("optionCenter")).get("sets")).get(0));
+        optionalSet.put("required", false); optionalSet.put("min", 0);
+        var optionalLine = comboChildLine(1);
+        object(list(optionalLine.get("comboSelections")).get(0)).put("optionSelections", List.of(selection("milk")));
+        var emptied = resolve(optional, optionalLine, "dine-in");
+        equal(5800L, emptied.unitMinor());
+        equal(List.of(selection("milk")), emptied.comboSelections().get(0).get("optionSelections"));
+        var noDefault = comboChildFixture();
+        object(list(object(noDefault.get("optionCenter")).get("productLinks")).get(0)).put("defaultOptionIds", List.of());
+        rejects("FORMAL_QUOTE_OPTION_CARDINALITY", () -> resolve(noDefault, comboChildLine(1), "dine-in"));
+        var unavailable = comboChildFixture(); option(unavailable, 0).put("active", false);
+        rejects("FORMAL_QUOTE_OPTION_UNAVAILABLE", () -> resolve(unavailable, comboChildLine(1), "dine-in"));
+        var unbound = comboChildFixture(); unbound.remove("optionCenter");
+        rejects("FORMAL_QUOTE_OPTIONS_UNBOUND", () -> resolve(unbound, comboChildLine(1), "dine-in"));
+    }
+
+    public static Map<String,Object> comboChildFixture() {
+        var root = fixture();
+        for (Object pool : list(catalog(root).get("comboPools"))) {
+            object(list(object(list(object(pool).get("groups")).get(0)).get("choices")).get(0)).put("productId", "p1");
+        }
+        return root;
+    }
+    public static Map<String,Object> comboChildLine(int quantity) {
+        var line = combo(quantity);
+        for (Object child : list(line.get("comboSelections"))) object(child).put("productId", "p1");
+        return line;
     }
 
     private static void pricesAndQuantities() {
