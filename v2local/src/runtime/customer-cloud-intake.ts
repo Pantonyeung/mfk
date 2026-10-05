@@ -347,6 +347,9 @@ async function reconcileOrders(){
     }
 
     const intent=raw as MfkCustomerOrderIntent&{state?:string};
+    // Customer production admission is owned by V3 MFP external -> formal Store Kernel.
+    // Never let the legacy localRuntime writer race the canonical formal writer.
+    if(bridgeRow.bridgeKind==='CUSTOMER')continue;
     const ticket=smmBridgeTicket(intent);
     if(ticket){
       try{
