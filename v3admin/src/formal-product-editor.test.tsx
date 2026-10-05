@@ -11,6 +11,7 @@ import {FormalProductEditor} from './formal-product-editor.tsx';
 import {FormalModifiersPage} from './formal-modifiers-page.tsx';
 import {V3FormalDraftProvider,v3FormalDraftQueryKey,type V3FormalAdminDraft} from './formal-draft.tsx';
 import {patchFormalModifierOptionPrice} from './formal-catalog.ts';
+import * as mediaApi from './product-media-api.ts';
 
 function source(){
   const sets=[{id:'g1',name:'Size',selection:'SINGLE',min:1,max:1,required:true,forceShow:true,allowQuantities:false,active:true,options:[
@@ -27,7 +28,7 @@ const button=(tree:ReturnType<typeof create>,label:string)=>tree.root.findAllByT
 const checkbox=(tree:ReturnType<typeof create>,label:string)=>tree.root.findAllByType('input').find(node=>node.props['aria-label']===label)!;
 const field=(tree:ReturnType<typeof create>,label:string)=>tree.root.findAllByType('label').find(node=>content(node).startsWith(label))!.findByType('input');
 const mounted:{tree:ReturnType<typeof create>;client:QueryClient}[]=[];
-afterEach(async()=>{for(const {tree,client} of mounted.splice(0)){await act(async()=>tree.unmount());client.clear();}vi.unstubAllGlobals();});
+afterEach(async()=>{for(const {tree,client} of mounted.splice(0)){await act(async()=>tree.unmount());client.clear();}vi.restoreAllMocks();vi.unstubAllGlobals();});
 async function setup(snapshot=source(),productId:string|null='p1',page=false){
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   const canonical=createMfkAdminConfigEnvelope({storeId:'MF01',revision:27,publishedAt:'2026-10-03T00:00:00.000Z',adminFingerprint:'a27',snapshot});
@@ -56,6 +57,40 @@ async function setup(snapshot=source(),productId:string|null='p1',page=false){
 const click=async(node:ReactTestInstance)=>{await act(async()=>{await node.props.onClick();});};
 const check=async(node:ReactTestInstance,checked:boolean)=>{await act(async()=>node.props.onChange({target:{checked}}));};
 const change=async(node:ReactTestInstance,value:string)=>{await act(async()=>node.props.onChange({target:{value}}));};
+
+describe('formal product image right-sheet flow',()=>{
+  const result:mediaApi.ProductMediaUploadResult={state:'UPLOADED',storage:'R2',objectKey:'product-media/MF01/p1/customer/hash.png',mediaUrl:'https://admin.morefunos.com/media/products?ref=image',sha256:'fixture-sha',surface:'CUSTOMER',uploadedAt:'2026-10-05T16:00:00Z'};
+  const imageInput=(tree:Renderer)=>tree.root.findAllByType('input').find(node=>node.props['aria-label']==='自家／Customer 顯示圖')!;
+  const selectImage=async(tree:Renderer)=>{await act(async()=>{imageInput(tree).props.onChange({currentTarget:{files:[new File(['picture'],'product.png',{type:'image/png'})],value:'file'}});});};
+  it('saves uploaded media, basics and option defaults in one existing draft PUT and reopens it',async()=>{
+    vi.spyOn(mediaApi,'uploadFormalProductMedia').mockResolvedValue(result);
+    const s=await setup();await change(field(s.tree,'商品名稱'),'With image');await selectImage(s.tree);
+    expect(s.requests).toHaveLength(0);expect(s.tree.root.findAllByType('img')[0].props.src).toBe(result.mediaUrl);
+    await click(button(s.tree,'儲存正式草稿'));
+    expect(s.requests).toHaveLength(1);expect(s.requests[0].method).toBe('PUT');expect(s.requests[0].payload.expectedDraftRevision).toBe(3);
+    expect((s.current.snapshot.catalog as any).products[0]).toMatchObject({id:'p1',productCode:'AUTO-1',name:'With image',imageRef:result.mediaUrl,unknown:'kept'});
+    expect((s.current.snapshot.productMedia as any).p1).toMatchObject({publicUrl:result.mediaUrl,r2ObjectKey:result.objectKey});
+    expect((s.current.snapshot.optionCenter as any).productLinks[0].defaultOptionIds).toEqual(['o2']);
+    await act(async()=>s.tree.update(s.render('p1','reopened')));
+    expect(s.tree.root.findAllByType('img')[0].props.src).toBe(result.mediaUrl);
+  });
+  it('keeps save/close disabled while uploading and discards references without a draft write',async()=>{
+    let resolve!:(value:mediaApi.ProductMediaUploadResult)=>void;
+    vi.spyOn(mediaApi,'uploadFormalProductMedia').mockImplementation(()=>new Promise(done=>{resolve=done;}));
+    const s=await setup();await selectImage(s.tree);
+    expect(s.tree.root.findAllByType('button').filter(node=>content(node)==='取消').every(node=>node.props.disabled)).toBe(true);
+    expect(s.tree.root.findAllByType('button').find(node=>content(node)==='儲存中…')?.props.disabled).toBe(true);
+    await act(async()=>resolve(result));await click(button(s.tree,'取消'));await click(button(s.tree,'放棄變更並關閉'));
+    expect(s.requests).toHaveLength(0);expect((s.current.snapshot.catalog as any).products[0].imageRef).toBeUndefined();expect(s.onClose).toHaveBeenCalledOnce();
+  });
+  it('displays unbound upload failure and retains the existing image and draft',async()=>{
+    vi.spyOn(mediaApi,'uploadFormalProductMedia').mockRejectedValue(new Error('PRODUCT_MEDIA_STORAGE_UNBOUND'));
+    const snapshot=source();snapshot.catalog.products[0].imageRef='https://example.com/old.png';
+    const s=await setup(snapshot);await selectImage(s.tree);
+    expect(content(s.tree.root)).toContain('圖片服務尚未接通');
+    expect(s.tree.root.findAllByType('img')[0].props.src).toBe('https://example.com/old.png');expect(s.requests).toHaveLength(0);
+  });
+});
 
 describe('formal product options right-sheet flow',()=>{
   it('shows reusable groups, explicit defaults, prices, required completion and source limitations',async()=>{

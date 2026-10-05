@@ -4,6 +4,7 @@ import {MFK_ADMIN_REFUND_SCHEMA,validateAdminRefundEvent} from '../contracts/adm
 import {MFK_IDENTITY_SESSION_SCHEMA,MFK_SINGLE_STORE_ID,MFK_WEB_SESSION_MAX_LIFETIME_MS,validateIdentitySessionView} from '../contracts/identity-session-v1.ts';
 import {KeetaRuntimeStore} from './keeta-runtime.ts';
 import {CustomerRuntimeStore} from './customer-runtime.ts';
+import {uploadProductMedia,readProductMedia} from './product-media.ts';
 export {KeetaRuntimeStore,CustomerRuntimeStore};
 
 const JSON_HEADERS={'content-type':'application/json; charset=utf-8','cache-control':'no-store'};
@@ -2603,6 +2604,27 @@ export default {
   async fetch(request,env){
     const url=new URL(request.url);
 
+    // Optional PRODUCT_MEDIA storage is injected only after its existing binding is verified.
+    if(url.pathname==='/api/admin/product-media'){
+      if(request.method!=='POST')return json({code:'METHOD_NOT_ALLOWED'},405);
+      const storeId=storeIdFrom(url),productId=String(url.searchParams.get('productId')||''),surface=String(url.searchParams.get('surface')||'');
+      const admin=env.ADMIN_SYNC.get(env.ADMIN_SYNC.idFromName(storeId));
+      const readUrl=new URL(request.url);readUrl.pathname='/admin-browser/draft';readUrl.search='?storeId='+encodeURIComponent(storeId);
+      let readback=await admin.fetch(new Request(readUrl.toString(),{headers:new Headers(request.headers)}));
+      let body=await readback.json();
+      if(readback.status===404&&body.code==='ADMIN_DRAFT_NOT_FOUND'){
+        readUrl.pathname='/admin-browser/active';
+        readback=await admin.fetch(new Request(readUrl.toString(),{headers:new Headers(request.headers)}));body=await readback.json();
+      }
+      if(!readback.ok)return json(body,readback.status);
+      if(String(body.storeId||'')!==storeId)return json({code:'ADMIN_BROWSER_STORE_FORBIDDEN'},403);
+      if(!rows(row(row(body.snapshot).catalog).products).some(value=>String(row(value).id||'')===productId))return json({code:'FORMAL_PRODUCT_NOT_FOUND'},404);
+      return uploadProductMedia(request,env.PRODUCT_MEDIA,{storeId,productId,surface});
+    }
+    if(url.pathname==='/media/products'){
+      if(request.method!=='GET'&&request.method!=='HEAD')return json({code:'METHOD_NOT_ALLOWED'},405);
+      return readProductMedia(request,env.PRODUCT_MEDIA);
+    }
     if(url.pathname==='/api/admin/payment-qr'){
       if(request.method!=='POST')return json({code:'METHOD_NOT_ALLOWED'},405);
       const storeId=storeIdFrom(url);
