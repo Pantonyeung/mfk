@@ -40,13 +40,14 @@ final class FormalExternalCustomerOrderCommitFactory {
         PricingSnapshot pricing,
         SecuritySnapshot security,
         BusinessDaySnapshot day,
+        FormalRuntimeCapacityAuthority.AdmissionPlan capacity,
         Instant committedAt,
         long deadlineEpochMs
     ) {
         if (command == null || !"EXTERNAL_CUSTOMER_ORDER_ADMIT".equals(command.commandType)) {
             throw invalid("FORMAL_CUSTOMER_COMMAND_TYPE_INVALID");
         }
-        if (pricing == null || security == null || day == null || committedAt == null || deadlineEpochMs <= 0) {
+        if (pricing == null || security == null || day == null || capacity == null || committedAt == null || deadlineEpochMs <= 0) {
             throw invalid("FORMAL_CUSTOMER_FACTS_INVALID");
         }
         final JSONObject payload = command.payload;
@@ -74,7 +75,7 @@ final class FormalExternalCustomerOrderCommitFactory {
         final Quote quote = pricing.quote();
         final BusinessDay businessDay = day.day();
         final SecurityEvidence securityEvidence = security.evidence();
-        final String orderId = identity("proposed-order-v1", command.storeId, command.submissionId);
+        final String orderId = orderIdentity(command);
         final String effectiveTenderId = "PAY_AT_STORE".equals(paymentMethod)
             ? "PAY_AT_STORE"
             : "ELECTRONIC_PENDING:" + channelId;
@@ -118,6 +119,9 @@ final class FormalExternalCustomerOrderCommitFactory {
                 .put("paymentIntent", paymentIntent(paymentMethod, channelId, evidenceRef, evidenceReview))
                 .put("businessDay", dayJson(businessDay))
                 .put("security", securityJson(securityEvidence));
+            if (capacity.orderEvidence != null) {
+                order.put("capacity", new JSONObject(capacity.orderEvidence.toString()));
+            }
 
             final FormalBusinessCommandContract.Result result = FormalBusinessCommandContract.Result.committed(
                 command.submissionId,
@@ -136,6 +140,7 @@ final class FormalExternalCustomerOrderCommitFactory {
                     .put("aggregateId", orderId)
                     .put("expectedRevision", 0)
                     .put("state", order));
+            if (capacity.mutation != null) mutations.put(new JSONObject(capacity.mutation.toString()));
             final JSONObject raw = new JSONObject()
                 .put("protocolVersion", StoreKernelContract.PROTOCOL_VERSION)
                 .put("type", StoreKernelContract.COMMIT)
@@ -152,7 +157,7 @@ final class FormalExternalCustomerOrderCommitFactory {
                 .put("outbox", new JSONArray());
             return StoreKernelContract.parseCommit(raw)
                 .withReadDependencies(FormalExternalCustomerOrderAdmitHandler.mergeDependencies(
-                    security.dependencies(), pricing.dependencies(), day.dependencies()
+                    security.dependencies(), pricing.dependencies(), day.dependencies(), capacity.dependencies
                 ))
                 .withCommitDeadlineEpochMs(deadlineEpochMs);
         } catch (JSONException error) {
@@ -281,6 +286,11 @@ final class FormalExternalCustomerOrderCommitFactory {
 
     private static Object revision(Revision value) {
         return value.kind() == RevisionKind.NUMBER ? Long.parseLong(value.value()) : value.value();
+    }
+
+    static String orderIdentity(FormalBusinessCommandContract.CommandEnvelope command) {
+        if (command == null) throw invalid("FORMAL_CUSTOMER_COMMAND_REQUIRED");
+        return identity("proposed-order-v1", command.storeId, command.submissionId);
     }
 
     private static String identity(String domain, String storeId, String submissionId) {
