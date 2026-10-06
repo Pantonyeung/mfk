@@ -34,7 +34,7 @@ import {createMfpCanonicalOrderNativeAuthority} from './formal-business-native-t
 import {mfpSecurityPort} from './security-runtime.ts';
 
 type OperationsBinding=Readonly<{
-  authority:MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOrders'|'readOperations'>>;
+  authority:MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOrders'|'readCapacity'|'readOperations'>>;
   splitCheckout:MfpA5CheckoutEntry;
   tenders:readonly MfpTenderConfig[];
 }>;
@@ -58,6 +58,7 @@ export const mfpOrderOperationsRuntimeBinding:OperationsBinding=Object.freeze({
   authority:Object.freeze({
     readOrder:nativeCanonicalOrderAuthority.readOrder,
     readOrders:nativeCanonicalOrderAuthority.readOrders,
+    readCapacity:nativeCanonicalOrderAuthority.readCapacity,
     readOperations:unavailable,
   }),
   splitCheckout:Object.freeze({openFormalOrderPart(){throw new Error('MFP_A5_SPLIT_CHECKOUT_BINDING_UNAVAILABLE');}}),
