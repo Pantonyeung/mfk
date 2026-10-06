@@ -30,7 +30,7 @@ import {MfpUnavailableState} from './operator-ui.tsx';
 import type {MfpOrderingSurface} from './ordering-domain.ts';
 import type {MfpSecurityPort} from './security-port.ts';
 
-type ExternalAuthority=MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOperations'>>;
+type ExternalAuthority=MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readCapacity'>>;
 
 export interface MfpExternalProviderBinding{
   readonly transport:MfpExternalTransport;
