@@ -229,7 +229,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
                     loaded.eligibility.day.date,
                     loaded.eligibility.day.resetAt,
                     0L,
-                    false,
+                    loaded.eligibility.pools.isEmpty(),
                     List.of()
                 );
             }
