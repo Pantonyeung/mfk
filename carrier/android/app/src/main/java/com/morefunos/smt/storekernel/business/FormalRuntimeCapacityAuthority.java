@@ -734,8 +734,8 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
                         id,
                         requiredText(pool.opt("name"), "MFP_RUNTIME_CAPACITY_ADMIN_ELIGIBILITY_INVALID"),
                         productIds,
-                        safeWhole(pool.opt("firstPartyStopAt"), "MFP_RUNTIME_CAPACITY_ADMIN_ELIGIBILITY_INVALID"),
-                        safeWhole(pool.opt("thirdPartyStopAt"), "MFP_RUNTIME_CAPACITY_ADMIN_ELIGIBILITY_INVALID")
+                        0L,
+                        0L
                     ));
                 }
             }
@@ -1127,8 +1127,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
     private static String fingerprint(List<PoolPolicy> pools) {
         final StringBuilder value = new StringBuilder("MFP_RUNTIME_CAPACITY_ELIGIBILITY_V1");
         for (PoolPolicy pool : pools) {
-            value.append('\n').append(pool.id).append('|').append(pool.name)
-                .append('|').append(pool.ownPlatformThreshold).append('|').append(pool.thirdPartyThreshold);
+            value.append('\n').append(pool.id).append('|').append(pool.name);
             final List<String> products = new ArrayList<>(pool.productIds);
             Collections.sort(products);
             for (String product : products) value.append('|').append(product);
