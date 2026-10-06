@@ -133,7 +133,7 @@ export function App(){
   const [fallbackIntentId,setFallbackIntentId]=useState<string|null>(null);
   const [submitProbe,setSubmitProbe]=useState<Readonly<{attempt:number;total:number}>|null>(null);
   const submitLockRef=useRef(false);
-  const whatsappLockedRef=useRef(new Set<string>());
+  const whatsappLockedRef=useRef(new Set(initial.pendingIntents.filter(item=>item.state==='WHATSAPP').map(item=>item.submissionId)));
 
   const persist=(next:{cart?:readonly CustomerCartLine[];checkout?:CustomerCheckoutDraft;pendingIntents?:readonly CustomerPendingIntent[];preferences?:CustomerLocalPreferences})=>{
     writeCustomerLocalWorkspace({
@@ -241,6 +241,7 @@ export function App(){
       item.menuRevision===String(menu?.revision||'')
     );
     if(same?.state==='DELIVERED'&&same.canonicalOrderId){openWaitingRoute(same.canonicalOrderId);return}
+    if(same?.state==='WHATSAPP'){openSubmitRoute(same.submissionId);return}
     const intent=same??createCustomerPendingIntent(cart,checkout,String(menu?.revision||''));
     if(!same)saveIntent(intent);
     openSubmitRoute(intent.submissionId);
@@ -417,7 +418,9 @@ export function App(){
   };
 
   const saveIntent=(intent:CustomerPendingIntent)=>{
-    const next=[intent,...pendingIntents.filter(item=>item.submissionId!==intent.submissionId)].slice(0,12);
+    const durableTerminal=pendingIntents.find(item=>item.submissionId===intent.submissionId&&item.state==='WHATSAPP');
+    const effective=durableTerminal&&intent.state!=='WHATSAPP'?durableTerminal:intent;
+    const next=[effective,...pendingIntents.filter(item=>item.submissionId!==intent.submissionId)].slice(0,12);
     setPendingIntents(next);
     persist({pendingIntents:next});
   };
@@ -627,6 +630,12 @@ export function App(){
 
   const readbackIntent=async(intent:CustomerPendingIntent)=>{
     if(readingIntentId)return;
+    if(!shouldApplyFormalResult(intent)){
+      whatsappLockedRef.current.add(intent.submissionId);
+      setFallbackIntentId(null);
+      setNotice('呢張訂單已轉用 WhatsApp；正式讀回結果唔會再改寫呢個終止狀態。');
+      return;
+    }
     setReadingIntentId(intent.submissionId);
     try{
       if(!port?.readSubmission){
