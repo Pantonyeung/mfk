@@ -250,7 +250,7 @@ public final class RuntimeCapacityRoomIntegrationTest {
 
     private JSONObject awaitCommitted() throws Exception {
         final JSONObject result = await("mfp.store-kernel.submission.result.v1");
-        assertEquals("COMMITTED", result.getString("state"));
+        assertEquals(result.toString(), "COMMITTED", result.getString("state"));
         return result;
     }
 
