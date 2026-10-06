@@ -26,17 +26,21 @@ final class FormalExternalCustomerOrderAdmitHandler implements FormalBusinessCom
     private final FormalQuoteRoomProducer quote;
     private final FormalCheckoutRoomPricingProducer pricing;
     private final FormalCheckoutRoomBusinessDayProducer businessDay;
+    private final FormalRuntimeCapacityAuthority capacity;
     private final LongSupplier clock;
 
     FormalExternalCustomerOrderAdmitHandler(
         StoreKernelTransactionCoordinator coordinator,
-        LongSupplier clock
+        LongSupplier clock,
+        FormalRuntimeCapacityAuthority capacity
     ) {
         this.clock = clock;
         this.security = new FormalCheckoutRoomSecurityProducer(coordinator, clock);
         this.quote = new FormalQuoteRoomProducer(coordinator, clock, QUOTE_TTL_MS);
         this.pricing = new FormalCheckoutRoomPricingProducer(coordinator, clock);
         this.businessDay = new FormalCheckoutRoomBusinessDayProducer(coordinator, clock);
+        if (capacity == null) throw new IllegalArgumentException("MFP_RUNTIME_CAPACITY_DEPENDENCY_REQUIRED");
+        this.capacity = capacity;
     }
 
     @Override
@@ -101,10 +105,17 @@ final class FormalExternalCustomerOrderAdmitHandler implements FormalBusinessCom
         }).thenCombine(securityFuture, (price, securitySnapshot) ->
             new CustomerPrepared(securitySnapshot, price))
           .thenCombine(dayFuture, (partial, day) -> new Prepared(partial.security(), partial.pricing(), day))
-          .thenApply(prepared -> {
+          .thenCompose(prepared -> capacity.prepareOwnPlatformAdmission(
+              command,
+              FormalExternalCustomerOrderCommitFactory.orderIdentity(command),
+              prepared.pricing().validatedIntentJson()
+          ).thenApply(capacityPlan -> new CapacityPrepared(prepared, capacityPlan)))
+          .thenApply(bound -> {
+              final Prepared prepared = bound.prepared();
+              final FormalRuntimeCapacityAuthority.AdmissionPlan capacityPlan = bound.capacity();
               final long deadline = Math.min(
-                  prepared.security().validUntilEpochMs(),
-                  Math.min(prepared.pricing().validUntilEpochMs(), prepared.day().validUntilEpochMs())
+                  Math.min(prepared.security().validUntilEpochMs(), prepared.pricing().validUntilEpochMs()),
+                  Math.min(prepared.day().validUntilEpochMs(), capacityPlan.validUntilEpochMs)
               );
               if (now >= deadline) {
                   return FormalBusinessCommandRouter.Outcome.rejected("FORMAL_CUSTOMER_FRESHNESS_EXPIRED");
@@ -122,6 +133,7 @@ final class FormalExternalCustomerOrderAdmitHandler implements FormalBusinessCom
                       prepared.pricing(),
                       prepared.security(),
                       prepared.day(),
+                      capacityPlan,
                       committedAt,
                       deadline
                   )
@@ -131,6 +143,10 @@ final class FormalExternalCustomerOrderAdmitHandler implements FormalBusinessCom
 
     private record CustomerPrepared(SecuritySnapshot security, PricingSnapshot pricing) { }
     private record Prepared(SecuritySnapshot security, PricingSnapshot pricing, BusinessDaySnapshot day) { }
+    private record CapacityPrepared(
+        Prepared prepared,
+        FormalRuntimeCapacityAuthority.AdmissionPlan capacity
+    ) { }
 
     static List<StoreKernelContract.AggregateReadDependency> mergeDependencies(
         List<StoreKernelContract.AggregateReadDependency>... groups
