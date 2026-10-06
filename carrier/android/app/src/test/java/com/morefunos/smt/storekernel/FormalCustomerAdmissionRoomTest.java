@@ -84,7 +84,7 @@ public final class FormalCustomerAdmissionRoomTest {
 
         final JSONObject raw=new JSONObject(database.storeKernelDao().readAggregate("MF01","ORDER",orderId).stateJson);
         assertEquals(0,raw.getLong("recognizedAmountMinor"));
-        assertEquals(17_900L,raw.getLong("outstandingAmountMinor"));
+        assertEquals(17_700L,raw.getLong("outstandingAmountMinor"));
         assertEquals("DUE_AT_STORE",raw.getString("paymentState"));
         assertEquals("PAY_AT_STORE",raw.getJSONObject("paymentIntent").getString("method"));
         assertEquals(0,coordinator.listAggregates("MF01","PAYMENT",20).get(5,TimeUnit.SECONDS).size());
@@ -120,9 +120,9 @@ public final class FormalCustomerAdmissionRoomTest {
         assertEquals("SUB-CUSTOMER-1",order.submissionId());
         assertEquals("IDEMP-CUSTOMER-1",order.idempotencyKey());
         assertEquals(0L,order.recognizedAmountMinor());
-        assertEquals(17_900L,order.outstandingAmountMinor());
+        assertEquals(17_700L,order.outstandingAmountMinor());
         assertEquals(2,order.items().get(0).quantity());
-        assertEquals(6_200L,order.items().get(0).unitMinor());
+        assertEquals(6_100L,order.items().get(0).unitMinor());
         assertEquals("少飯",order.items().get(0).note());
         assertEquals("main",order.items().get(0).comboSelections().get(0).poolId());
         assertEquals("addon",order.items().get(0).comboSelections().get(1).poolId());
@@ -156,7 +156,7 @@ public final class FormalCustomerAdmissionRoomTest {
             .put("commandType","EXTERNAL_CUSTOMER_ORDER_ADMIT").put("expectedRevision","7").put("createdAt",AT)
             .put("payload",new JSONObject().put("source","MORE_FUN_APP").put("customerDisplayName","陳小姐").put("phone","91234567")
                 .put("paymentMethod","PAY_AT_STORE").put("paymentEvidenceReview","NOT_REQUIRED")
-                .put("previewAmountMinor",17_900L).put("customerMenuRevision","7").put("intent",intent));
+                .put("previewAmountMinor",17_700L).put("customerMenuRevision","7").put("intent",intent));
     }
 
     private JSONObject await(String type) throws Exception {
