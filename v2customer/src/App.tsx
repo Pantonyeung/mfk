@@ -4,7 +4,7 @@ import {resolveCustomerRuntimePort} from './runtime';
 import {buildCustomerRecommendations} from './recommendation';
 import {publishedCartRepairs,quotePublishedCart,repairPublishedCartLine} from './local-quote';
 import {buildWhatsAppFallbackUrl} from './whatsapp-fallback';
-import {markWhatsAppFallback,shouldApplyFormalResult} from './whatsapp-fallback-state';
+import {markWhatsAppFallback,readDurableCustomerIntent,shouldApplyDurableFormalResult,shouldApplyFormalResult} from './whatsapp-fallback-state';
 import {configuredCustomerSelections,groupedCustomerOptions,restoreCustomerOptionSelectionState,customerComboPublishedUnitMinor,customerStandalonePublishedUnitMinor,restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,toggleCustomerComboSelection,toggleCustomerSelection,validateCustomerComboSelection,validateCustomerSelections,type CustomerComboSelectionState,type CustomerSelectionState} from './selection';
 import {BottomNavigation,StatusBanner,type ActionState,type ProductOriginRect} from './ui/primitives';
 import {CartView,MemberView,type MenuLayout} from './components/customer-views';
@@ -418,8 +418,8 @@ export function App(){
   };
 
   const saveIntent=(intent:CustomerPendingIntent)=>{
-    const durableTerminal=pendingIntents.find(item=>item.submissionId===intent.submissionId&&item.state==='WHATSAPP');
-    const effective=durableTerminal&&intent.state!=='WHATSAPP'?durableTerminal:intent;
+    const durableTerminal=readDurableCustomerIntent(intent.submissionId);
+    const effective=durableTerminal?.state==='WHATSAPP'&&intent.state!=='WHATSAPP'?durableTerminal:intent;
     const next=[effective,...pendingIntents.filter(item=>item.submissionId!==intent.submissionId)].slice(0,12);
     setPendingIntents(next);
     persist({pendingIntents:next});
@@ -432,7 +432,7 @@ export function App(){
   };
 
   const resolveDeliveredIntent=(intent:CustomerPendingIntent,result:CustomerCommandResult,message:string)=>{
-    if(whatsappLockedRef.current.has(intent.submissionId)||!shouldApplyFormalResult(intent))return;
+    if(whatsappLockedRef.current.has(intent.submissionId)||!shouldApplyFormalResult(intent)||!shouldApplyDurableFormalResult(intent.submissionId))return;
     if(!result.orderId){
       const unknown=Object.freeze({...intent,state:'UNKNOWN' as const,updatedAt:nowIso(),lastMessage:'正式結果未完整確認；請勿重複提交，只可重新確認原本提交。'});
       saveIntent(unknown);
@@ -491,7 +491,7 @@ export function App(){
 
   const submit=async(routeIntent?:CustomerPendingIntent)=>{
     if(submitLockRef.current||submitting)return;
-    if(routeIntent&&routeIntent.state!=='DRAFT')return;
+    if(routeIntent&&(!shouldApplyDurableFormalResult(routeIntent.submissionId)||routeIntent.state!=='DRAFT'))return;
     const intentCart=routeIntent?.cart??cart;
     const intentCheckout=routeIntent?.checkout??checkout;
     const intentMenuRevision=routeIntent?.menuRevision??String(menu?.revision||'');
@@ -513,6 +513,19 @@ export function App(){
     submitLockRef.current=true;
     const cartFingerprint=JSON.stringify(intentCart);
     const checkoutFingerprint=JSON.stringify(intentCheckout);
+    const durableWorkspace=readCustomerLocalWorkspace();
+    const durableWhatsApp=durableWorkspace.pendingIntents.find(item=>
+      item.state==='WHATSAPP'&&
+      JSON.stringify(item.cart)===cartFingerprint&&
+      JSON.stringify(item.checkout)===checkoutFingerprint&&
+      item.menuRevision===intentMenuRevision
+    );
+    if(durableWhatsApp){
+      whatsappLockedRef.current.add(durableWhatsApp.submissionId);
+      setNotice('呢張訂單已轉用 WhatsApp；重新載入後都唔會再次正式提交。');
+      openSubmitRoute(durableWhatsApp.submissionId);
+      return;
+    }
     let existing=routeIntent??pendingIntents.find(item=>
       item.state==='DRAFT'&&
       JSON.stringify(item.cart)===cartFingerprint&&
@@ -530,6 +543,7 @@ export function App(){
           return;
         }
         const prior=await port.readSubmission(sameCartUnknown.submissionId);
+        if(!shouldApplyDurableFormalResult(sameCartUnknown.submissionId))return;
         if(prior.state==='CONFIRMED'){
           resolveDeliveredIntent(sameCartUnknown,prior,prior.message||'店舖已確認上一個提交');
           return;
@@ -544,6 +558,7 @@ export function App(){
         const resolvedIds:string[]=[];
         for(const priorIntent of staleUnknowns){
           const prior=await port.readSubmission(priorIntent.submissionId);
+          if(!shouldApplyDurableFormalResult(priorIntent.submissionId))continue;
           if(prior.state==='CONFIRMED')resolvedIds.push(priorIntent.submissionId);
         }
         if(resolvedIds.length){
@@ -568,6 +583,7 @@ export function App(){
         setSubmitProbe({attempt:1,total:3});
         const health=await port.probeOrderBackend((attempt,total)=>setSubmitProbe({attempt,total}));
         setSubmitProbe(null);
+        if(!shouldApplyDurableFormalResult(base.submissionId))return;
         if(!health.reachable){
           const cleanCheckout=withoutPaymentEvidence(intentCheckout);
           const offlineIntent=Object.freeze({...base,state:'NOT_CONNECTED' as const,updatedAt:nowIso(),lastMessage:'已完成 3 次有限連線檢查；暫時未能自動接單。'});
@@ -579,11 +595,12 @@ export function App(){
         }
       }
 
+      if(!shouldApplyDurableFormalResult(base.submissionId))return;
       const pending=Object.freeze({...base,state:'PENDING' as const,updatedAt:nowIso(),lastMessage:'正在連接店舖接單系統'});
       attemptedIntent=pending;
       saveIntent(pending);
       const result=await port.submitOrder(pending);
-      if(whatsappLockedRef.current.has(pending.submissionId))return;
+      if(whatsappLockedRef.current.has(pending.submissionId)||!shouldApplyDurableFormalResult(pending.submissionId))return;
       if(result.state==='CONFIRMED'){resolveDeliveredIntent(pending,result,result.message||'店舖已確認訂單');return}
 
       const cleanCheckout=withoutPaymentEvidence(intentCheckout);
@@ -607,7 +624,7 @@ export function App(){
       setFallbackIntentId(pending.submissionId);
       setNotice(result.message);
     }catch{
-      if(attemptedIntent&&whatsappLockedRef.current.has(attemptedIntent.submissionId))return;
+      if(attemptedIntent&&(whatsappLockedRef.current.has(attemptedIntent.submissionId)||!shouldApplyDurableFormalResult(attemptedIntent.submissionId)))return;
       const cleanCheckout=withoutPaymentEvidence(intentCheckout);
       setCheckout(cleanCheckout);
       if(attemptedIntent){
@@ -644,6 +661,12 @@ export function App(){
         return;
       }
       const result=await port.readSubmission(intent.submissionId);
+      if(!shouldApplyDurableFormalResult(intent.submissionId)){
+        whatsappLockedRef.current.add(intent.submissionId);
+        setFallbackIntentId(null);
+        setNotice('呢張訂單已轉用 WhatsApp；較早發出嘅正式讀回結果已作廢。');
+        return;
+      }
       if(result.state==='CONFIRMED'){resolveDeliveredIntent(intent,result,result.message||'店舖已確認訂單');return}
       if(result.state==='REJECTED'||result.state==='FAILED'){
         saveIntent(Object.freeze({...intent,state:'REJECTED',updatedAt:nowIso(),lastMessage:result.message}));
@@ -660,6 +683,7 @@ export function App(){
       saveIntent(Object.freeze({...intent,state:'UNKNOWN',updatedAt:nowIso(),lastMessage:result.message}));
       setNotice(result.message);
     }catch{
+      if(!shouldApplyDurableFormalResult(intent.submissionId))return;
       saveIntent(Object.freeze({...intent,state:'UNKNOWN',updatedAt:nowIso(),lastMessage:'讀回結果未明'}));
       setNotice('讀回結果未明；未有重新提交。');
     }finally{
