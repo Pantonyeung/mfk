@@ -50,9 +50,12 @@ export class CustomerRuntimeStore{
       const observedAt=new Date().toISOString();
       const lastAt=lastOrderPull&&typeof lastOrderPull.at==='string'?Date.parse(lastOrderPull.at):NaN;
       const ageMs=Number.isFinite(lastAt)?Math.max(0,Date.now()-lastAt):null;
-      const reachable=ageMs!==null&&ageMs<=15000;
+      // Reaching this request is the connectivity proof. lastOrderPull is diagnostic
+      // only: event-driven intake can remain healthy indefinitely while no orders
+      // exist, so pull freshness must never become an online/offline authority.
       return json({
-        reachable,
+        reachable:true,
+        reachabilitySource:'CUSTOMER_RUNTIME_HTTP',
         ageMs,
         lastOrderPull:lastOrderPull??null,
         observedAt,
