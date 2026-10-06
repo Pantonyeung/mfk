@@ -108,34 +108,6 @@ public final class StoreKernelTransactionCoordinator implements AutoCloseable {
         }));
     }
 
-    /**
-     * Read-only enumeration over one existing canonical aggregate type.
-     * Used by bounded in-process Store Kernel producers; it creates no registry or writer.
-     */
-    public CompletableFuture<List<AggregateSnapshotItem>> listAllAggregates(
-        String storeId,
-        String aggregateType
-    ) {
-        final String acceptedStoreId = boundedIdentity(storeId, "STORE_KERNEL_LIST_STORE_ID_INVALID");
-        final String acceptedAggregateType = boundedIdentity(
-            aggregateType,
-            "STORE_KERNEL_LIST_AGGREGATE_TYPE_INVALID"
-        );
-        return submit(() -> database.runInTransaction(() -> {
-            final List<AggregateSnapshotItem> items = new ArrayList<>();
-            for (StoreKernelAggregateEntity entity : dao.readAllAggregatesByType(
-                acceptedStoreId,
-                acceptedAggregateType
-            )) {
-                items.add(new AggregateSnapshotItem(
-                    new StoreKernelContract.AggregateKey(entity.aggregateType, entity.aggregateId),
-                    entity
-                ));
-            }
-            return java.util.Collections.unmodifiableList(items);
-        }));
-    }
-
     public CompletableFuture<CommandReceiptReadResult> readCommandReceipt(StoreKernelContract.CommandReceiptReadRequest request) {
         return submit(() -> database.runInTransaction(() -> readCommandReceiptInTransaction(request)));
     }
