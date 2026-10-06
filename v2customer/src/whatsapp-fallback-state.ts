@@ -1,4 +1,4 @@
-import {readCustomerLocalWorkspace} from './persistence.ts';
+import {readCustomerLocalWorkspace} from './persistence';
 import type {CustomerPendingIntent} from './product-types.ts';
 
 export function markWhatsAppFallback(intent:CustomerPendingIntent,at=new Date().toISOString()):CustomerPendingIntent{
