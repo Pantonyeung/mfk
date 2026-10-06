@@ -14,6 +14,7 @@ public final class FormalQuoteSelectionResolverTest {
         plainAndDefaultOptions();
         optionMembershipAndCardinality();
         comboSelectionsAndIdentity();
+        drinkAddonUsesPublishedOptionalSemantics();
         comboChildOptions();
         pricesAndQuantities();
         preservesIdentifierBounds();
@@ -83,7 +84,7 @@ public final class FormalQuoteSelectionResolverTest {
         equal(2, resolved.comboSelections().size()); // same product and local IDs, distinct pools
         equal(5, resolved.materialFactIds().size()); // base plus two band and two choice identities
         equal(5, new java.util.HashSet<>(resolved.materialFactIds()).size());
-        equal(5700L, resolve(root, line, "takeaway").unitMinor());
+        equal(5600L, resolve(root, line, "takeaway").unitMinor()); // service mode itself must not add a second charge
         line.put("comboSelections", List.of(choice("main")));
         rejects("FORMAL_QUOTE_COMBO_CARDINALITY", () -> resolve(root, line, "dine-in"));
         line.put("comboSelections", List.of(choice("main"), choice("main"), choice("addon")));
@@ -109,6 +110,17 @@ public final class FormalQuoteSelectionResolverTest {
         equal(6000L, resolve(nested, nestedLine, "dine-in").unitMinor());
     }
 
+    private static void drinkAddonUsesPublishedOptionalSemantics() {
+        var root = fixture();
+        var addonPool = object(list(catalog(root).get("comboPools")).get(1));
+        addonPool.put("addonKind", "DRINK");
+        var line = combo(1);
+        line.put("comboSelections", List.of(choice("main")));
+        var resolved = resolve(root, line, "dine-in");
+        equal(5300L, resolved.unitMinor());
+        equal(1, resolved.comboSelections().size());
+    }
+
     private static void comboChildOptions() {
         var root = comboChildFixture();
         var line = comboChildLine(2);
@@ -122,7 +134,7 @@ public final class FormalQuoteSelectionResolverTest {
         var explicit = resolve(root, line, "dine-in");
         equal(6100L, explicit.unitMinor());
         equal(12200L, explicit.lineTotalMinor());
-        equal(6200L, resolve(root, line, "takeaway").unitMinor()); // combo service policy once; no child base/service charge
+        equal(6100L, resolve(root, line, "takeaway").unitMinor()); // published ordinary options already carry any takeaway price choice
         equal(List.of(selection("milk", "soy")), explicit.comboSelections().get(0).get("optionSelections"));
         equal(List.of(selection("milk", "oat")), explicit.comboSelections().get(1).get("optionSelections"));
         main.put("optionSelections", List.of(selection("milk")));
