@@ -255,7 +255,6 @@ export interface CustomerPendingIntent {
   readonly state:'DRAFT'|'NOT_CONNECTED'|'PENDING'|'UNKNOWN'|'REJECTED'|'DELIVERED'|'WHATSAPP';
   readonly cart:readonly CustomerCartLine[];
   readonly checkout:CustomerCheckoutDraft;
-  readonly fallbackReference:string;
   readonly publishedTotalMinor?:number;
   readonly canonicalOrderId?:string;
   readonly canonicalDisplay?:string;
