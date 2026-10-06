@@ -41,7 +41,8 @@ export function buildWhatsAppFallbackMessage(input:{
   };
   let message=input.fallback.template;
   for(const [key,value] of Object.entries(values))message=message.split(key).join(value);
-  return message\n    .split('\\n').map(line=>line.trimEnd()).filter(line=>line.trim()&&!/參考碼/.test(line)).join('\\n');
+  return message
+    .split('\n').map(line=>line.trimEnd()).filter(line=>line.trim()&&!/參考碼/.test(line)).join('\n');
 }
 
 export function buildWhatsAppFallbackUrl(input:{
