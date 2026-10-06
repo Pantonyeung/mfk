@@ -175,8 +175,9 @@ final class FormalQuoteSelectionResolver {
                 String groupId = text(group.get("id"), CATALOG);
                 if (!groupIds.add(groupId)) throw fail(CATALOG);
                 long[] bounds = bounds(group);
+                long effectiveMin = "ADDON".equals(pool.get("kind")) && "DRINK".equals(pool.get("addonKind")) ? 0 : bounds[0];
                 List<Map<String, Object>> selected = selectedByGroup.getOrDefault(List.of(poolId, groupId), List.of());
-                if (selected.size() < bounds[0] || selected.size() > bounds[1]) throw fail("FORMAL_QUOTE_COMBO_CARDINALITY");
+                if (selected.size() < effectiveMin || selected.size() > bounds[1]) throw fail("FORMAL_QUOTE_COMBO_CARDINALITY");
                 for (Map<String, Object> selection : selected) {
                     String bandId = text(selection.get("subPoolId"), INTENT);
                     String choiceId = text(selection.get("choiceId"), INTENT);
@@ -229,8 +230,9 @@ final class FormalQuoteSelectionResolver {
     private static long serviceAdjustment(Map<String, Object> row, String mode, boolean explicitComboPolicy) {
         if (!"takeaway".equals(mode)) return 0;
         if (explicitComboPolicy) {
-            long amount = price(row, "takeawayAdjustment", false, false);
-            return bool(row.get("takeawaySurchargeEnabled"), CATALOG) ? add(amount, 100) : amount;
+            // Combo takeaway/dine-in pricing is carried by the same published ordinary-option facts
+            // consumed above. Service mode is fulfillment metadata and must not add a second charge.
+            return 0;
         }
         long amount = 0;
         if (row.get("takeawayAdjustment") != null && !"".equals(row.get("takeawayAdjustment"))) amount = price(row, "takeawayAdjustment", false, false);
