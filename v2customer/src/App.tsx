@@ -510,7 +510,6 @@ export function App(){
       return null;
     })();
     if(submitReason){setNotice(submitReason);return}
-    submitLockRef.current=true;
     const cartFingerprint=JSON.stringify(intentCart);
     const checkoutFingerprint=JSON.stringify(intentCheckout);
     const durableWorkspace=readCustomerLocalWorkspace();
@@ -526,6 +525,7 @@ export function App(){
       openSubmitRoute(durableWhatsApp.submissionId);
       return;
     }
+    submitLockRef.current=true;
     let existing=routeIntent??pendingIntents.find(item=>
       item.state==='DRAFT'&&
       JSON.stringify(item.cart)===cartFingerprint&&
