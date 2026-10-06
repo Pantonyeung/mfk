@@ -126,7 +126,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
         ) {
             this.mutation = mutation;
             this.dependencies = List.copyOf(dependencies);
-            this.orderEvidence = orderEvidence == null ? null : new JSONObject(orderEvidence.toString());
+            this.orderEvidence = copyObject(orderEvidence);
             this.validUntilEpochMs = validUntilEpochMs;
         }
     }
@@ -966,6 +966,15 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
                 .put("scope", requiredText(scope, "MFP_RUNTIME_CAPACITY_SCOPE_INVALID")));
         } catch (JSONException impossible) {
             throw new IllegalStateException(impossible);
+        }
+    }
+
+    private static JSONObject copyObject(JSONObject value) {
+        if (value == null) return null;
+        try {
+            return new JSONObject(value.toString());
+        } catch (JSONException invalid) {
+            throw failure("MFP_RUNTIME_CAPACITY_ENCODING_FAILED", invalid);
         }
     }
 
