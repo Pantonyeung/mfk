@@ -521,7 +521,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
                 .put("idempotencyKey", command.idempotencyKey)
                 .put("requestFingerprint", command.requestFingerprint)
                 .put("result", new JSONObject(result.toStoredJson()))
-                .put("traceId", "runtime-capacity:" + aggregateId)
+                .put("traceId", "runtime-capacity:" + aggregateId + ":" + command.submissionId)
                 .put("committedAt", command.createdAt)
                 .put("mutations", new JSONArray().put(mutation(aggregateId, expectedRevision, state)))
                 .put("outbox", new JSONArray());
