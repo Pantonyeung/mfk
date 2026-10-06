@@ -32,6 +32,7 @@ The browser may submit only `mfp.store-kernel.command.v1`. It cannot name aggreg
 | `DINING_TABLE_TRANSFER` | Security; canonical table/Order; receipt | Canonical Dining revision plus Order revision | Existing canonical Dining/Order identity | `MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING` |
 | `DINING_ITEMS_ADD` | Security; canonical Order, pricing/config and Dining; receipt | Canonical Order and Dining revisions | Existing canonical Order | `MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING` |
 | `RUNTIME_AVAILABILITY_SET` | Security; canonical availability/config; receipt | Canonical availability revision | Store Kernel transaction-time availability | `MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING` |
+| `CAPACITY_RUNTIME_SET` | Security; canonical capacity/config/Business Day; receipt | Canonical capacity revision | Store Kernel transaction-time capacity | `MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING` |
 | `CAPACITY_POOL_CORRECT` | Security; canonical capacity/config/Business Day; receipt | Canonical capacity revision | Store Kernel transaction-time capacity | `MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING` |
 | `CAPACITY_OVERRIDE_CREATE` | Security; canonical capacity/config/Business Day; receipt | Canonical capacity revision | Finite audited Store Kernel override | `MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING` |
 | `CUSTOMER_NEW_ORDER_ACCEPTANCE_SET` | Security; canonical customer intent/config/admission; receipt | Canonical customer admission revision | Canonical admission decision | `MFP_CUSTOMER_PRODUCTION_BINDING_MISSING` |
