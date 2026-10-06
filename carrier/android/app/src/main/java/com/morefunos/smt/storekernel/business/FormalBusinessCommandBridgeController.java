@@ -30,6 +30,7 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
     private final StoreKernelTransactionCoordinator readCoordinator;
     private final FormalCheckoutRoomSecurityProducer checkoutSecurity;
     private final FormalQuoteRoomProducer quoteProducer;
+    private final FormalRuntimeCapacityAuthority capacityAuthority;
 
     private static final long DEFAULT_QUOTE_TTL_MS = 120_000L;
 
@@ -69,24 +70,30 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
             new FormalCheckoutRoomBusinessDayProducer(coordinator, clock),
             checkoutClock
         );
+        final FormalRuntimeCapacityAuthority capacity = new FormalRuntimeCapacityAuthority(coordinator, clock);
         final Map<String, FormalBusinessCommandRouter.Handler> handlers = new LinkedHashMap<>(
             FormalBusinessCommandRouter.blockedHandlers()
         );
         handlers.put("CHECKOUT_PAYMENT_CONFIRM", checkout);
+        handlers.put("CAPACITY_RUNTIME_SET", capacity);
+        handlers.put("CAPACITY_POOL_CORRECT", capacity);
+        handlers.put("CAPACITY_OVERRIDE_CREATE", capacity);
+        handlers.put("ORDER_CANCEL", new FormalOrderCancelHandler(coordinator, capacity, clock));
         handlers.put("EXTERNAL_CUSTOMER_ORDER_ADMIT",
-            new FormalExternalCustomerOrderAdmitHandler(coordinator, clock));
+            new FormalExternalCustomerOrderAdmitHandler(coordinator, clock, capacity));
         return new FormalBusinessCommandBridgeController(
             new FormalBusinessCommandRouter(new CoordinatorGateway(coordinator), security, handlers),
             notifier,
             ownedCoordinator,
             coordinator,
             security,
-            new FormalQuoteRoomProducer(coordinator, clock, quoteTtlMs)
+            new FormalQuoteRoomProducer(coordinator, clock, quoteTtlMs),
+            capacity
         );
     }
 
     public FormalBusinessCommandBridgeController(FormalBusinessCommandRouter router, Notifier notifier) {
-        this(router, notifier, null, null, null, null);
+        this(router, notifier, null, null, null, null, null);
     }
 
     private FormalBusinessCommandBridgeController(
@@ -95,7 +102,8 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
         StoreKernelTransactionCoordinator coordinator,
         StoreKernelTransactionCoordinator readCoordinator,
         FormalCheckoutRoomSecurityProducer checkoutSecurity,
-        FormalQuoteRoomProducer quoteProducer
+        FormalQuoteRoomProducer quoteProducer,
+        FormalRuntimeCapacityAuthority capacityAuthority
     ) {
         this.router = router;
         this.notifier = notifier;
@@ -103,6 +111,7 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
         this.readCoordinator = readCoordinator;
         this.checkoutSecurity = checkoutSecurity;
         this.quoteProducer = quoteProducer;
+        this.capacityAuthority = capacityAuthority;
     }
 
     public String handle(String rawMessage) {
@@ -173,6 +182,23 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
                     request.requestId,
                     request.storeId,
                     request.orderId
+                );
+                return accepted(request.requestId);
+            }
+            if (FormalBusinessCommandContract.CAPACITY_READ.equals(type)) {
+                if (checkoutSecurity == null || capacityAuthority == null) {
+                    return error(requestId, "FORMAL_CAPACITY_READ_UNBOUND");
+                }
+                final FormalBusinessCommandContract.CapacityReadRequest request =
+                    FormalBusinessCommandContract.parseCapacityRead(rawMessage);
+                completeCapacityRead(
+                    checkoutSecurity.readAdmission(
+                        request.storeId,
+                        request.deviceId,
+                        request.staffSessionRef
+                    ).thenCompose(ignored -> capacityAuthority.readModel(request.storeId)),
+                    request.requestId,
+                    request.storeId
                 );
                 return accepted(request.requestId);
             }
@@ -254,6 +280,30 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
                     .toString());
             } catch (JSONException encodingError) {
                 notifier.post(error(requestId, "FORMAL_ORDER_READ_ENCODING_FAILED"));
+            }
+        });
+    }
+
+    private void completeCapacityRead(
+        CompletableFuture<FormalRuntimeCapacityAuthority.ReadModel> future,
+        String requestId,
+        String storeId
+    ) {
+        future.whenComplete((model, failure) -> {
+            try {
+                if (failure != null) {
+                    notifier.post(error(requestId, stableCode(failure, "FORMAL_CAPACITY_READ_FAILED")));
+                    return;
+                }
+                notifier.post(FormalRuntimeCapacityAuthority.toJson(model)
+                    .put("protocolVersion", FormalBusinessCommandContract.PROTOCOL_VERSION)
+                    .put("type", FormalBusinessCommandContract.CAPACITY_READ_RESULT)
+                    .put("requestId", requestId)
+                    .put("storeId", storeId)
+                    .put("readAt", Instant.now().toString())
+                    .toString());
+            } catch (JSONException encodingError) {
+                notifier.post(error(requestId, "FORMAL_CAPACITY_READ_ENCODING_FAILED"));
             }
         });
     }
