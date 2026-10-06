@@ -207,6 +207,8 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
                 }
                 if (COMMAND_CORRECT.equals(command.commandType)) return correct(command, loaded);
                 return override(command, loaded);
+            } catch (JSONException error) {
+                throw failure("MFP_RUNTIME_CAPACITY_ENCODING_FAILED", error);
             } catch (IllegalArgumentException error) {
                 return FormalBusinessCommandRouter.Outcome.rejected(stable(error, "MFP_RUNTIME_CAPACITY_REJECTED"));
             } catch (RuntimeException error) {
@@ -240,6 +242,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
         String orderId,
         String normalizedIntentJson
     ) {
+        try {
         final Loaded loaded = join(load(command.storeId));
         if (!loaded.capacity.found) {
             final Map<String, Long> demand = demand(normalizedIntentJson);
@@ -327,6 +330,9 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
             evidence,
             loaded.eligibility.day.validUntilEpochMs
         );
+        } catch (JSONException error) {
+            throw failure("MFP_RUNTIME_CAPACITY_ADMISSION_ENCODING_FAILED", error);
+        }
     }
 
     RestorePlan prepareCancellationRestore(
@@ -336,6 +342,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
         String occurredAt,
         StoreKernelTransactionCoordinator.AggregateSnapshotItem item
     ) {
+        try {
         if (item == null || !item.found || !AGGREGATE_TYPE.equals(item.aggregateType)) {
             throw failure("MFP_RUNTIME_CAPACITY_RESTORE_SOURCE_MISSING");
         }
@@ -373,12 +380,15 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
             mutation(item.aggregateId, item.revision, state),
             new StoreKernelContract.AggregateReadDependency(AGGREGATE_TYPE, item.aggregateId, item.revision)
         );
+        } catch (JSONException error) {
+            throw failure("MFP_RUNTIME_CAPACITY_RESTORE_ENCODING_FAILED", error);
+        }
     }
 
     private FormalBusinessCommandRouter.Outcome setRuntime(
         FormalBusinessCommandContract.CommandEnvelope command,
         Loaded loaded
-    ) {
+    ) throws JSONException {
         final String poolId = requiredText(command.payload.opt("poolId"), "MFP_CAPACITY_POOL_ID_REQUIRED");
         final PoolPolicy policy = policies(loaded.eligibility.pools).get(poolId);
         if (policy == null) return FormalBusinessCommandRouter.Outcome.rejected("MFP_RUNTIME_CAPACITY_NOT_ELIGIBLE");
@@ -446,7 +456,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
     private FormalBusinessCommandRouter.Outcome correct(
         FormalBusinessCommandContract.CommandEnvelope command,
         Loaded loaded
-    ) {
+    ) throws JSONException {
         assertExpectedRevision(command.expectedRevision, loaded.capacity.revision);
         final String poolId = requiredText(command.payload.opt("poolId"), "MFP_CAPACITY_POOL_ID_REQUIRED");
         final long target = safeWhole(command.payload.opt("remainingQuantity"), "MFP_CAPACITY_QUANTITY_INVALID");
@@ -467,7 +477,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
     private FormalBusinessCommandRouter.Outcome override(
         FormalBusinessCommandContract.CommandEnvelope command,
         Loaded loaded
-    ) {
+    ) throws JSONException {
         assertExpectedRevision(command.expectedRevision, loaded.capacity.revision);
         final String poolId = requiredText(command.payload.opt("poolId"), "MFP_CAPACITY_POOL_ID_REQUIRED");
         final long quantity = positive(command.payload.opt("quantity"), "MFP_CAPACITY_OVERRIDE_QUANTITY_INVALID");
@@ -612,7 +622,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
             ));
         }
         return new ReadModel(
-            loaded.eligibility == null ? "" : loaded.state.getString("storeId"),
+            requiredText(loaded.state.opt("storeId"), "MFP_RUNTIME_CAPACITY_STATE_INVALID"),
             loaded.eligibility.day.id,
             loaded.eligibility.day.date,
             loaded.eligibility.day.resetAt,
@@ -818,16 +828,16 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
             final String id = requiredText(pool.opt("poolId"), "MFP_RUNTIME_CAPACITY_STATE_INVALID");
             final PoolPolicy policy = policyById.get(id);
             if (policy == null) continue;
-            final JSONObject copy = new JSONObject(pool.toString());
             try {
+                final JSONObject copy = new JSONObject(pool.toString());
                 copy.put("name", policy.name)
                     .put("boundProductIds", strings(policy.productIds))
                     .put("ownPlatformThreshold", policy.ownPlatformThreshold)
                     .put("thirdPartyThreshold", policy.thirdPartyThreshold);
+                next.put(copy);
             } catch (JSONException impossible) {
                 throw new IllegalStateException(impossible);
             }
-            next.put(copy);
         }
         return next;
     }
