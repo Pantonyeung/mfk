@@ -27,7 +27,7 @@ test('UI5 exposes only canonical submit and waiting routes after UI4 review',()=
 test('one reviewed Checkout Intent gets one stable submission identity and idempotency key',()=>{
   assert.match(persistence,/const submissionId=createCustomerSubmissionId\(\)/);
   assert.match(persistence,/idempotencyKey:`customer-order:\$\{submissionId\}`/);
-  assert.match(persistence,/fallbackReference:createCustomerFallbackReference\(\)/);
+  assert.doesNotMatch(persistence,/fallbackReference|createCustomerFallbackReference/);
   assert.match(app,/const intent=same\?\?createCustomerPendingIntent/);
   assert.match(app,/if\(!same\)saveIntent\(intent\)/);
   assert.match(app,/openSubmitRoute\(intent\.submissionId\)/);
@@ -105,17 +105,17 @@ test('waiting screen contains elapsed time, separate Display Number and Pickup C
   assert.doesNotMatch(ui5,/order\.orderId\}/);
 });
 
-test('WhatsApp fallback uses a manual 4-6 digit reference and complete locked order snapshot, never raw Submission ID',()=>{
-  assert.match(persistence,/String\(value\)\.padStart\(6,'0'\)/);
-  assert.match(persistence,/fallbackReference/);
+test('WhatsApp fallback uses phone-last-4 pickup code and complete locked order snapshot with no manual reference code',()=>{
   assert.match(fallback,/line\.selectedVariationName/);
   assert.match(fallback,/line\.combo\?\.comboName/);
   assert.match(fallback,/line\.combo\?\.selections/);
   assert.match(fallback,/publishedTotalMinor/);
-  assert.match(fallback,/\{fallbackReference\}/);
-  assert.match(fallback,/\{submissionId\}':input\.fallbackReference/);
-  assert.match(ui5,/人工參考碼/);
-  assert.match(ui5,/轉用 WhatsApp 後，系統唔會喺背景再重複送單/);
+  assert.match(fallback,/\{pickupCode\}/);
+  assert.match(fallback,/\{itemCount\}/);
+  assert.match(ui5,/電話最後 4 位/);
+  assert.match(ui5,/轉用 WhatsApp 提交/);
+  assert.match(ui5,/系統恢復連線亦唔會再正式重送/);
+  assert.doesNotMatch(ui5,/人工參考碼/);
   assert.doesNotMatch(ui5,/intent\.submissionId/);
 });
 

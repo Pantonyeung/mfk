@@ -1,10 +1,11 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {createCustomerPendingIntent,customerFallbackReference,readCustomerLocalWorkspace,writeCustomerLocalWorkspace,type CustomerLocalPreferences} from './persistence';
+import {createCustomerPendingIntent,readCustomerLocalWorkspace,writeCustomerLocalWorkspace,type CustomerLocalPreferences} from './persistence';
 import {resolveCustomerRuntimePort} from './runtime';
 import {buildCustomerRecommendations} from './recommendation';
 import {publishedCartRepairs,quotePublishedCart,repairPublishedCartLine} from './local-quote';
 import {buildWhatsAppFallbackUrl} from './whatsapp-fallback';
-import {customerComboPublishedUnitMinor,customerStandalonePublishedUnitMinor,restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,toggleCustomerComboSelection,toggleCustomerSelection,validateCustomerComboSelection,validateCustomerSelections,type CustomerComboSelectionState,type CustomerSelectionState} from './selection';
+import {markWhatsAppFallback,shouldApplyFormalResult} from './whatsapp-fallback-state';
+import {configuredCustomerSelections,groupedCustomerOptions,restoreCustomerOptionSelectionState,customerComboPublishedUnitMinor,customerStandalonePublishedUnitMinor,restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,toggleCustomerComboSelection,toggleCustomerSelection,validateCustomerComboSelection,validateCustomerSelections,type CustomerComboSelectionState,type CustomerSelectionState} from './selection';
 import {BottomNavigation,StatusBanner,type ActionState,type ProductOriginRect} from './ui/primitives';
 import {CartView,MemberView,type MenuLayout} from './components/customer-views';
 import {CheckoutUi4View,type CustomerUi4CheckoutStep} from './components/customer-checkout-ui4';
@@ -132,6 +133,7 @@ export function App(){
   const [fallbackIntentId,setFallbackIntentId]=useState<string|null>(null);
   const [submitProbe,setSubmitProbe]=useState<Readonly<{attempt:number;total:number}>|null>(null);
   const submitLockRef=useRef(false);
+  const whatsappLockedRef=useRef(new Set<string>());
 
   const persist=(next:{cart?:readonly CustomerCartLine[];checkout?:CustomerCheckoutDraft;pendingIntents?:readonly CustomerPendingIntent[];preferences?:CustomerLocalPreferences})=>{
     writeCustomerLocalWorkspace({
@@ -350,7 +352,12 @@ export function App(){
     }
     setSelectedProduct(product);
     setSelectedProductOrigin(origin);
-    setSelections(restored);
+    const mainPoolId=menu?.combos?.find(combo=>combo.comboId===line?.combo?.comboId)?.mainPoolId;
+    const mainOptions=line?.combo?.selections.find(row=>row.poolId===mainPoolId)?.optionSelections;
+    const groupedOptions=mainOptions??(!line?.combo?line?.optionSelections:undefined);
+    setSelections(groupedOptions!==undefined
+      ?configuredCustomerSelections(product,restoreCustomerOptionSelectionState(groupedOptions))
+      :restored);
     setSelectedComboEnabled(Boolean(line?.combo));
     setSelectedComboSelections(restoreCustomerComboSelectionState(line?.combo));
     setSelectedVariationId(line?.selectedVariationId??null);
@@ -371,12 +378,14 @@ export function App(){
     }
 
     const ordinarySelections=selectedCustomerOptions(selectedProduct,selections);
+    const mainPoolId=menu?.combos?.find(combo=>combo.comboId===selectedProduct.comboId)?.mainPoolId;
+    const groupedCombo=selectedComboSelections.some(row=>row.optionSelections!==undefined||row.poolId===mainPoolId);
     const comboIntent=selectedComboEnabled
-      ?selectedCustomerComboIntent(selectedProduct,menu,selectedComboSelections)
+      ?selectedCustomerComboIntent(selectedProduct,menu,selectedComboSelections,groupedCombo?selections:undefined)
       :null;
     if(selectedComboEnabled&&!comboIntent){setNotice('套餐資料待同步，暫時未能加入套餐。');return}
 
-    const comboUnitMinor=comboIntent?customerComboPublishedUnitMinor(comboIntent,ordinarySelections):null;
+    const comboUnitMinor=comboIntent?customerComboPublishedUnitMinor(comboIntent,ordinarySelections,mainPoolId):null;
     if(comboIntent&&comboUnitMinor===null){setNotice('套餐價格資料待同步，請稍後再試。');return}
 
     const standaloneUnitMinor=!comboIntent
@@ -395,6 +404,7 @@ export function App(){
       ...(variation?{selectedVariationId:variation.variationId,selectedVariationName:variation.name}:{}),
       selections:ordinarySelections,
       ...(comboIntent?{combo:comboIntent}:{}),
+      ...(existing?.optionSelections!==undefined?{optionSelections:comboIntent?Object.freeze([]):groupedCustomerOptions(selectedProduct,selections)}:{}),
       createdAt:existing?.createdAt??nowIso(),
       ...(selectedNote.trim()?{note:selectedNote.trim()}:{}),
       ...(publishedUnitPriceMinor!==null&&Number.isSafeInteger(publishedUnitPriceMinor)?{publishedUnitPriceMinor}:{}),
@@ -419,6 +429,7 @@ export function App(){
   };
 
   const resolveDeliveredIntent=(intent:CustomerPendingIntent,result:CustomerCommandResult,message:string)=>{
+    if(whatsappLockedRef.current.has(intent.submissionId)||!shouldApplyFormalResult(intent))return;
     if(!result.orderId){
       const unknown=Object.freeze({...intent,state:'UNKNOWN' as const,updatedAt:nowIso(),lastMessage:'正式結果未完整確認；請勿重複提交，只可重新確認原本提交。'});
       saveIntent(unknown);
@@ -569,6 +580,7 @@ export function App(){
       attemptedIntent=pending;
       saveIntent(pending);
       const result=await port.submitOrder(pending);
+      if(whatsappLockedRef.current.has(pending.submissionId))return;
       if(result.state==='CONFIRMED'){resolveDeliveredIntent(pending,result,result.message||'店舖已確認訂單');return}
 
       const cleanCheckout=withoutPaymentEvidence(intentCheckout);
@@ -592,6 +604,7 @@ export function App(){
       setFallbackIntentId(pending.submissionId);
       setNotice(result.message);
     }catch{
+      if(attemptedIntent&&whatsappLockedRef.current.has(attemptedIntent.submissionId))return;
       const cleanCheckout=withoutPaymentEvidence(intentCheckout);
       setCheckout(cleanCheckout);
       if(attemptedIntent){
@@ -749,12 +762,16 @@ export function App(){
       checkout:targetCheckout,
       quote:target?null:quote,
       ...(target?.publishedTotalMinor!==undefined?{publishedTotalMinor:target.publishedTotalMinor}:{}),
-      ...(target?{fallbackReference:customerFallbackReference(target)}:{}),
       ...(pickupDigits.length>=4?{pickupCode:pickupDigits.slice(-4)}:{}),
     });
     if(!url){setNotice('WhatsApp 備用聯絡資料未完整。');return}
+    if(target){
+      whatsappLockedRef.current.add(target.submissionId);
+      saveIntent(markWhatsAppFallback(target,nowIso()));
+      setFallbackIntentId(null);
+    }
     window.open(url,'_blank','noopener,noreferrer');
-    setNotice('已開啟 WhatsApp；原本自動送單保持鎖定，訊息只會喺你主動送出後傳送畀店舖。');
+    setNotice('已轉用 WhatsApp；呢張訂單已停止正式自動提交，系統恢復連線亦唔會再生成同一張單。');
   };
 
   const activeOrders=snapshot?.activeOrders??[];

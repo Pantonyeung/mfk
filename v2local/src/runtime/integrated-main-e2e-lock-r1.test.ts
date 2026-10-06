@@ -20,18 +20,18 @@ describe('2026-09-26 integrated main E2E preservation lock',()=>{
     expect(main).toContain('if(webAcceptance)installSmmWebAcceptanceIntake(smmLanIngress)');
   });
 
-  it('preserves Customer to SMT revision, pricing, evidence, canonical order and readback semantics',()=>{
+  it('preserves Customer formal admission identity pricing evidence and canonical readback semantics',()=>{
     const customer=read('runtime/customer-cloud-intake.ts');
-    expect(customer).toContain('const {envelope,catalog}=activeCatalog()');
-    expect(customer).toContain("CUSTOMER_MENU_REVISION_CHANGED");
-    expect(customer).toContain("CUSTOMER_MENU_PRICE_CHANGED");
-    expect(customer).toContain("sourceLabel:'自家 App'");
-    expect(customer).toContain("paymentEvidenceRef:intent.checkout.paymentEvidenceRef");
-    expect(customer).toContain("initialFulfillmentLabel:'待處理'");
-    expect(customer).toContain('CUSTOMER_PAYMENT_EVIDENCE_REQUIRED');
-    expect(customer).toContain("state:'CONFIRMED'");
-    expect(customer).toContain('canonicalOrderId:order.id');
-    expect(customer).toContain('canonicalDisplay:order.display');
+    const formalProvider=fs.readFileSync(path.resolve(root,'../../v3smt/src/customer-formal-provider.ts'),'utf8');
+    const external=fs.readFileSync(path.resolve(root,'../../v3smt/src/external-domain.ts'),'utf8');
+    expect(customer).toContain("if(bridgeRow.bridgeKind==='CUSTOMER')continue");
+    expect(customer).not.toContain('localRuntime.createOrder({');
+    expect(formalProvider).toContain('formalIntent:customerCloudIntentToFormalDraft(intent)');
+    expect(formalProvider).toContain('paymentEvidenceRef:intent.checkout.paymentEvidenceRef??null');
+    expect(external).toContain("commandType:intent.kind==='CUSTOMER'?'EXTERNAL_CUSTOMER_ORDER_ADMIT'");
+    expect(external).toContain('submissionId:input.intent.submissionId');
+    expect(external).toContain('canonicalOrderId:order.orderId');
+    expect(external).toContain('canonicalDisplay:order.displayNumber');
   });
 
   it('preserves SMM stable identity, pricing facts and canonical SMT ingress/readback',()=>{

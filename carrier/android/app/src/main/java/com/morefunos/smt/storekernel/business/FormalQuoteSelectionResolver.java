@@ -69,7 +69,8 @@ final class FormalQuoteSelectionResolver {
     }
 
     private static long options(Map<String, Object> catalog, Map<String, Object> center,
-        Map<String, Object> product, Object rawSelections, List<Map<String, Object>> normalized, Set<String> facts) {
+        Map<String, Object> product, Object rawSelections, List<Map<String, Object>> normalized, Set<String> facts,
+        String... componentIdentity) {
         List<Map<String, Object>> links = links(center, product);
         Map<String, Map<String, Object>> requested = new LinkedHashMap<>();
         for (Object value : rows(rawSelections, INTENT)) {
@@ -102,7 +103,9 @@ final class FormalQuoteSelectionResolver {
                 Map<String, Object> option = lookup(set.get("options"), optionId, "FORMAL_QUOTE_OPTION_NOT_FOUND");
                 available(option, true, "FORMAL_QUOTE_OPTION_UNAVAILABLE");
                 amount = add(amount, price(option, "priceAdjustment", false, false));
-                facts.add(fact("OPTION", text(product.get("id"), CATALOG), setId, optionId));
+                List<String> identity = new ArrayList<>(List.of(componentIdentity));
+                identity.add(text(product.get("id"), CATALOG)); identity.add(setId); identity.add(optionId);
+                facts.add(fact(componentIdentity.length == 0 ? "OPTION" : "COMBO-OPTION", identity.toArray(new String[0])));
             }
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("optionSetId", setId); out.put("optionIds", List.copyOf(selected));
@@ -151,7 +154,7 @@ final class FormalQuoteSelectionResolver {
         Set<List<String>> seen = new HashSet<>();
         for (Object value : rows(rawSelections, INTENT)) {
             Map<String, Object> selected = object(value, INTENT);
-            keys(selected, Set.of("poolId", "groupId", "subPoolId", "choiceId", "choiceType", "productId"));
+            keys(selected, Set.of("poolId", "groupId", "subPoolId", "choiceId", "choiceType", "productId", "optionSelections"));
             String poolId = text(selected.get("poolId"), INTENT);
             String groupId = text(selected.get("groupId"), INTENT);
             String bandId = text(selected.get("subPoolId"), INTENT);
@@ -172,8 +175,9 @@ final class FormalQuoteSelectionResolver {
                 String groupId = text(group.get("id"), CATALOG);
                 if (!groupIds.add(groupId)) throw fail(CATALOG);
                 long[] bounds = bounds(group);
+                long effectiveMin = "ADDON".equals(pool.get("kind")) && "DRINK".equals(pool.get("addonKind")) ? 0 : bounds[0];
                 List<Map<String, Object>> selected = selectedByGroup.getOrDefault(List.of(poolId, groupId), List.of());
-                if (selected.size() < bounds[0] || selected.size() > bounds[1]) throw fail("FORMAL_QUOTE_COMBO_CARDINALITY");
+                if (selected.size() < effectiveMin || selected.size() > bounds[1]) throw fail("FORMAL_QUOTE_COMBO_CARDINALITY");
                 for (Map<String, Object> selection : selected) {
                     String bandId = text(selection.get("subPoolId"), INTENT);
                     String choiceId = text(selection.get("choiceId"), INTENT);
@@ -191,10 +195,19 @@ final class FormalQuoteSelectionResolver {
                         String productId = text(choice.get("productId"), CATALOG);
                         if (!productId.equals(selection.get("productId"))) throw fail("FORMAL_QUOTE_COMBO_IDENTITY_MISMATCH");
                         Map<String, Object> component = product(catalog, productId);
-                        if (!links(center, component).isEmpty()) throw fail("FORMAL_QUOTE_COMBO_COMPONENT_OPTIONS_UNSUPPORTED");
+                        List<Map<String, Object>> childOptions = new ArrayList<>();
+                        Object requestedOptions = selection.containsKey("optionSelections")
+                            ? selection.get("optionSelections") : List.of();
+                        amount = add(amount, options(catalog, center, component, requestedOptions, childOptions, facts,
+                            poolId, groupId, bandId, choiceId));
                         out.put("productId", productId);
+                        if (!childOptions.isEmpty() || selection.containsKey("optionSelections")) {
+                            out.put("optionSelections", List.copyOf(childOptions));
+                        }
                     } else if (selection.get("productId") != null || choice.get("productId") != null) {
                         throw fail("FORMAL_QUOTE_COMBO_IDENTITY_MISMATCH");
+                    } else if (selection.containsKey("optionSelections")) {
+                        empty(selection.get("optionSelections"), "FORMAL_QUOTE_OPTIONS_UNSUPPORTED");
                     }
                     amount = add(amount, price(band, "priceAdjustment", false, true));
                     amount = add(amount, price(choice, "priceAdjustment", false, true));
@@ -217,8 +230,9 @@ final class FormalQuoteSelectionResolver {
     private static long serviceAdjustment(Map<String, Object> row, String mode, boolean explicitComboPolicy) {
         if (!"takeaway".equals(mode)) return 0;
         if (explicitComboPolicy) {
-            long amount = price(row, "takeawayAdjustment", false, false);
-            return bool(row.get("takeawaySurchargeEnabled"), CATALOG) ? add(amount, 100) : amount;
+            // Combo takeaway/dine-in pricing is carried by the same published ordinary-option facts
+            // consumed above. Service mode is fulfillment metadata and must not add a second charge.
+            return 0;
         }
         long amount = 0;
         if (row.get("takeawayAdjustment") != null && !"".equals(row.get("takeawayAdjustment"))) amount = price(row, "takeawayAdjustment", false, false);

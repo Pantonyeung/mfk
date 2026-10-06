@@ -73,6 +73,8 @@ public final class FormalBusinessCommandBridgeController implements AutoCloseabl
             FormalBusinessCommandRouter.blockedHandlers()
         );
         handlers.put("CHECKOUT_PAYMENT_CONFIRM", checkout);
+        handlers.put("EXTERNAL_CUSTOMER_ORDER_ADMIT",
+            new FormalExternalCustomerOrderAdmitHandler(coordinator, clock));
         return new FormalBusinessCommandBridgeController(
             new FormalBusinessCommandRouter(new CoordinatorGateway(coordinator), security, handlers),
             notifier,
