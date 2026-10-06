@@ -23,16 +23,6 @@ interface StoreKernelDao {
         int limit
     );
 
-    @Query(
-        "SELECT * FROM store_kernel_aggregate " +
-        "WHERE store_id = :storeId AND aggregate_type = :aggregateType " +
-        "ORDER BY updated_at DESC, aggregate_id ASC"
-    )
-    List<StoreKernelAggregateEntity> readAllAggregatesByType(
-        String storeId,
-        String aggregateType
-    );
-
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     long insertAggregate(StoreKernelAggregateEntity aggregate);
 
