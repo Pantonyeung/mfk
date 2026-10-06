@@ -58,6 +58,7 @@ public final class RuntimeCapacityRoomIntegrationTest {
 
     @Test public void runtimeCapacityIsCanonicalIdempotentRestorableAndReloadable() throws Exception {
         submit(capacitySet("CAP-SET-1", 0, true, 10));
+        awaitCommitted();
         JSONObject capacity = readCapacity();
         assertTrue(capacity.getBoolean("initialized"));
         assertEquals(1L, capacity.getLong("revision"));
