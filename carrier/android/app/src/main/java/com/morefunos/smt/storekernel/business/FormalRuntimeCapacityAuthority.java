@@ -237,13 +237,13 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
         });
     }
 
-    AdmissionPlan prepareOwnPlatformAdmission(
+    CompletableFuture<AdmissionPlan> prepareOwnPlatformAdmission(
         FormalBusinessCommandContract.CommandEnvelope command,
         String orderId,
         String normalizedIntentJson
     ) {
+        return load(command.storeId).thenApply(loaded -> {
         try {
-        final Loaded loaded = join(load(command.storeId));
         if (!loaded.capacity.found) {
             final Map<String, Long> demand = demand(normalizedIntentJson);
             if (touchesEligible(demand, loaded.eligibility.pools)) {
@@ -333,6 +333,7 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
         } catch (JSONException error) {
             throw failure("MFP_RUNTIME_CAPACITY_ADMISSION_ENCODING_FAILED", error);
         }
+        });
     }
 
     RestorePlan prepareCancellationRestore(
@@ -1172,13 +1173,4 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
         return future;
     }
 
-    private static <T> T join(CompletableFuture<T> future) {
-        try {
-            return future.join();
-        } catch (java.util.concurrent.CompletionException error) {
-            final Throwable cause = error.getCause();
-            if (cause instanceof RuntimeException) throw (RuntimeException) cause;
-            throw error;
-        }
-    }
 }
