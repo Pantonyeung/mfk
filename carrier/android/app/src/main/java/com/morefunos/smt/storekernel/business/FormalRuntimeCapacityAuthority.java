@@ -209,10 +209,8 @@ public final class FormalRuntimeCapacityAuthority implements FormalBusinessComma
                 return override(command, loaded);
             } catch (JSONException error) {
                 throw failure("MFP_RUNTIME_CAPACITY_ENCODING_FAILED", error);
-            } catch (IllegalArgumentException error) {
-                return FormalBusinessCommandRouter.Outcome.rejected(stable(error, "MFP_RUNTIME_CAPACITY_REJECTED"));
             } catch (RuntimeException error) {
-                throw error;
+                return FormalBusinessCommandRouter.Outcome.rejected(stable(error, "MFP_RUNTIME_CAPACITY_REJECTED"));
             }
         });
     }
