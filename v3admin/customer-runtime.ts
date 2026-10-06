@@ -50,9 +50,13 @@ export class CustomerRuntimeStore{
       const observedAt=new Date().toISOString();
       const lastAt=lastOrderPull&&typeof lastOrderPull.at==='string'?Date.parse(lastOrderPull.at):NaN;
       const ageMs=Number.isFinite(lastAt)?Math.max(0,Date.now()-lastAt):null;
-      const reachable=ageMs!==null&&ageMs<=15000;
+      const sockets=typeof this.state.getWebSockets==='function'?this.state.getWebSockets():[];
+      // Order-pull freshness is diagnostic only. Store readiness comes from the
+      // authenticated MFP presence socket maintained by the event-driven runtime.
       return json({
-        reachable,
+        reachable:sockets.length>0,
+        reachabilitySource:'MFP_CUSTOMER_PRESENCE_WS',
+        activeMfpConnections:sockets.length,
         ageMs,
         lastOrderPull:lastOrderPull??null,
         observedAt,
@@ -158,6 +162,14 @@ export class CustomerRuntimeStore{
         }:{}),
         ...(row.state==='REJECTED'?{code:row.code,message:row.message}:{}),
       });
+    }
+
+    if(url.pathname==='/smt/presence'){
+      if(request.headers.get('upgrade')!=='websocket')return json({code:'WEBSOCKET_REQUIRED'},426);
+      const pair=new WebSocketPair();
+      const client=pair[0],server=pair[1];
+      this.state.acceptWebSocket(server);
+      return new Response(null,{status:101,webSocket:client} as ResponseInit);
     }
 
     if(url.pathname==='/smt/diagnostics'&&request.method==='GET'){

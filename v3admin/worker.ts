@@ -2532,6 +2532,9 @@ export default {
           }
         }
         const response=await customer.fetch(new Request(target.toString(),init));
+        // WebSocket upgrade responses carry an out-of-band handle. Rebuilding the
+        // response would drop it, so authenticated MFP presence must pass through.
+        if(url.pathname==='/api/customer/smt/presence')return response;
         const headers=new Headers(response.headers);
         for(const [key,value] of Object.entries(cors(request)))headers.set(key,value);
         return new Response(response.body,{status:response.status,statusText:response.statusText,headers});

@@ -62,7 +62,9 @@ describe('Customer Cloud Edge authority gate',()=>{
     expect(worker).toContain("'/api/customer/channel-health'");
     expect(runtime).toContain("'/public/channel-health'");
     expect(runtime).toContain("diag:lastOrderPull");
-    expect(runtime).toContain("ageMs<=15000");
+    expect(runtime).toContain("getWebSockets");
+    expect(runtime).toContain("MFP_CUSTOMER_PRESENCE_WS");
+    expect(runtime).not.toContain("ageMs<=15000");
   });
 
 
