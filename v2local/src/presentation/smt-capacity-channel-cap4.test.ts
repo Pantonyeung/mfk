@@ -14,7 +14,7 @@ const ui=fs.readFileSync(path.join(runtimeRoot,'presentation/RuntimeSoldoutWorks
 describe('CAP4 remote-channel integration contract',()=>{
   it('guards Customer order admission through canonical OWN_PLATFORM capacity before formal submit',()=>{
     expect(customer).toContain("if(bridgeRow.bridgeKind==='CUSTOMER')continue");
-    expect(external).toContain('assertCanonicalChannelAccepting(input.intent,await input.authority.readOperations())');
+    expect(external).toContain('assertCanonicalChannelAccepting(input.intent,await input.authority.readCapacity())');
     expect(external).toContain("intent.kind==='CUSTOMER'?pool.ownPlatformAccepting:pool.thirdPartyAccepting");
     expect(external).toContain("commandType:intent.kind==='CUSTOMER'?'EXTERNAL_CUSTOMER_ORDER_ADMIT'");
   });
