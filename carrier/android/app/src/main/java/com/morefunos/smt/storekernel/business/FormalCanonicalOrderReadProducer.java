@@ -49,8 +49,13 @@ public final class FormalCanonicalOrderReadProducer {
         String subPoolId,
         String choiceId,
         String choiceType,
-        String productId
-    ) { }
+        String productId,
+        List<OptionSelection> optionSelections
+    ) {
+        public ComboSelection {
+            optionSelections = optionSelections == null ? null : immutable(optionSelections);
+        }
+    }
 
     public record Item(
         String lineId,
@@ -249,6 +254,15 @@ public final class FormalCanonicalOrderReadProducer {
                         .put("choiceId", selection.choiceId())
                         .put("choiceType", selection.choiceType());
                     putOptional(encoded, "productId", selection.productId());
+                    if (selection.optionSelections() != null) {
+                        final JSONArray childOptions = new JSONArray();
+                        for (OptionSelection option : selection.optionSelections()) {
+                            childOptions.put(new JSONObject()
+                                .put("optionSetId", option.optionSetId())
+                                .put("optionIds", new JSONArray(option.optionIds())));
+                        }
+                        encoded.put("optionSelections", childOptions);
+                    }
                     selections.put(encoded);
                 }
                 row.put("comboSelections", selections);
@@ -471,7 +485,12 @@ public final class FormalCanonicalOrderReadProducer {
                 || !identities.add(poolId + "\u0000" + groupId + "\u0000" + subPoolId + "\u0000" + choiceId)) {
                 throw invalid("MFP_ORDER_READBACK_INVALID");
             }
-            output.add(new ComboSelection(poolId, groupId, subPoolId, choiceId, choiceType, productId));
+            final List<OptionSelection> childOptions = value.has("optionSelections")
+                ? optionSelections(requiredArray(value, "optionSelections")) : null;
+            if (!"PRODUCT".equals(choiceType) && childOptions != null && !childOptions.isEmpty()) {
+                throw invalid("MFP_ORDER_READBACK_INVALID");
+            }
+            output.add(new ComboSelection(poolId, groupId, subPoolId, choiceId, choiceType, productId, childOptions));
         }
         return Collections.unmodifiableList(output);
     }

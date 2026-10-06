@@ -34,6 +34,8 @@ public final class FormalBusinessCommandContract {
     public static final String ORDER_LIST_RESULT = "mfp.store-kernel.orders.list.result.v1";
     public static final String ORDER_READ = "mfp.store-kernel.order.read.v1";
     public static final String ORDER_READ_RESULT = "mfp.store-kernel.order.read.result.v1";
+    public static final String CAPACITY_READ = "mfp.store-kernel.capacity.read.v1";
+    public static final String CAPACITY_READ_RESULT = "mfp.store-kernel.capacity.read.result.v1";
     public static final String PRICING_DEPENDENCY_MISSING = "FORMAL_PRICING_AUTHORITY_DEPENDENCY_MISSING";
     public static final String TENDER_DEPENDENCY_MISSING = "FORMAL_TENDER_AUTHORITY_DEPENDENCY_MISSING";
 
@@ -44,6 +46,7 @@ public final class FormalBusinessCommandContract {
     private static final Set<String> CHECKOUT_VALIDATION_FIELDS;
     private static final Set<String> ORDER_LIST_READ_FIELDS;
     private static final Set<String> ORDER_READ_FIELDS;
+    private static final Set<String> CAPACITY_READ_FIELDS;
     private static final Map<String, String> COMMAND_DEPENDENCIES;
 
     static {
@@ -92,6 +95,13 @@ public final class FormalBusinessCommandContract {
         );
         ORDER_READ_FIELDS = Collections.unmodifiableSet(orderReadFields);
 
+        final Set<String> capacityReadFields = new LinkedHashSet<>();
+        Collections.addAll(capacityReadFields,
+            "protocolVersion", "type", "requestId", "storeId", "deviceId",
+            "staffSessionRef"
+        );
+        CAPACITY_READ_FIELDS = Collections.unmodifiableSet(capacityReadFields);
+
         final Map<String, String> commands = new LinkedHashMap<>();
         commands.put("CHECKOUT_PAYMENT_CONFIRM", PRICING_DEPENDENCY_MISSING);
         commands.put("ORDER_FULFILLMENT_SET", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
@@ -105,6 +115,7 @@ public final class FormalBusinessCommandContract {
         commands.put("DINING_TABLE_TRANSFER", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
         commands.put("DINING_ITEMS_ADD", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
         commands.put("RUNTIME_AVAILABILITY_SET", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
+        commands.put("CAPACITY_RUNTIME_SET", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
         commands.put("CAPACITY_POOL_CORRECT", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
         commands.put("CAPACITY_OVERRIDE_CREATE", "MFP_ORDER_OPERATIONS_PRODUCTION_BINDING_MISSING");
         commands.put("CUSTOMER_NEW_ORDER_ACCEPTANCE_SET", "MFP_CUSTOMER_PRODUCTION_BINDING_MISSING");
@@ -122,7 +133,8 @@ public final class FormalBusinessCommandContract {
             || SUBMISSION_READ.equals(type)
             || CHECKOUT_VALIDATION.equals(type)
             || ORDER_LIST_READ.equals(type)
-            || ORDER_READ.equals(type);
+            || ORDER_READ.equals(type)
+            || CAPACITY_READ.equals(type);
     }
 
     public static Set<String> commandTypes() {
@@ -203,6 +215,18 @@ public final class FormalBusinessCommandContract {
             requiredIdentifier(request, "deviceId", "FORMAL_ORDER_READ_DEVICE_ID_INVALID"),
             requiredIdentifier(request, "staffSessionRef", "FORMAL_ORDER_READ_STAFF_SESSION_INVALID"),
             requiredIdentifier(request, "orderId", "FORMAL_ORDER_READ_ORDER_ID_INVALID")
+        );
+    }
+
+    public static CapacityReadRequest parseCapacityRead(String rawMessage) throws JSONException {
+        final JSONObject request = parseEnvelope(rawMessage);
+        requireExactFields(request, CAPACITY_READ_FIELDS, "FORMAL_CAPACITY_READ_FIELD_UNSUPPORTED");
+        requireProtocolAndType(request, CAPACITY_READ);
+        return new CapacityReadRequest(
+            requiredIdentifier(request, "requestId", "FORMAL_CAPACITY_READ_REQUEST_ID_INVALID"),
+            requiredIdentifier(request, "storeId", "FORMAL_CAPACITY_READ_STORE_ID_INVALID"),
+            requiredIdentifier(request, "deviceId", "FORMAL_CAPACITY_READ_DEVICE_ID_INVALID"),
+            requiredIdentifier(request, "staffSessionRef", "FORMAL_CAPACITY_READ_STAFF_SESSION_INVALID")
         );
     }
 
@@ -454,6 +478,20 @@ public final class FormalBusinessCommandContract {
             this.deviceId = deviceId;
             this.staffSessionRef = staffSessionRef;
             this.orderId = orderId;
+        }
+    }
+
+    public static final class CapacityReadRequest {
+        public final String requestId;
+        public final String storeId;
+        public final String deviceId;
+        public final String staffSessionRef;
+
+        CapacityReadRequest(String requestId, String storeId, String deviceId, String staffSessionRef) {
+            this.requestId = requestId;
+            this.storeId = storeId;
+            this.deviceId = deviceId;
+            this.staffSessionRef = staffSessionRef;
         }
     }
 

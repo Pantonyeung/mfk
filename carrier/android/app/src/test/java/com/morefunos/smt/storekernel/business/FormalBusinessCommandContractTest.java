@@ -83,6 +83,7 @@ public final class FormalBusinessCommandContractTest {
             "DINING_TABLE_TRANSFER",
             "DINING_ITEMS_ADD",
             "RUNTIME_AVAILABILITY_SET",
+            "CAPACITY_RUNTIME_SET",
             "CAPACITY_POOL_CORRECT",
             "CAPACITY_OVERRIDE_CREATE",
             "CUSTOMER_NEW_ORDER_ACCEPTANCE_SET",

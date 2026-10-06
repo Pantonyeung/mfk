@@ -10,8 +10,10 @@ import type {MfpStoreKernelCommandEnvelope,MfpStoreKernelResult,MfpStoreKernelTr
 import {
   validateMfpCanonicalOrder,
   validateMfpCanonicalOrdersReadModel,
+  validateMfpRuntimeCapacityReadModel,
   type MfpCanonicalOrder,
   type MfpCanonicalOrdersReadModel,
+  type MfpRuntimeCapacityReadModel,
   type MfpOrderOperationsReadPort,
 } from './order-operations-domain.ts';
 
@@ -106,11 +108,11 @@ export function createMfpCanonicalOrderNativeAuthority(
   }>,
   environment?:Partial<FormalNativeEnvironment>,
   timeoutMs=7_000,
-):MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOrders'>>{
+):MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOrders'|'readCapacity'>>{
   const env={...defaultEnvironment(),...environment};
   const request=<T>(
-    type:'mfp.store-kernel.orders.list.v1'|'mfp.store-kernel.order.read.v1',
-    expectedType:'mfp.store-kernel.orders.list.result.v1'|'mfp.store-kernel.order.read.result.v1',
+    type:'mfp.store-kernel.orders.list.v1'|'mfp.store-kernel.order.read.v1'|'mfp.store-kernel.capacity.read.v1',
+    expectedType:'mfp.store-kernel.orders.list.result.v1'|'mfp.store-kernel.order.read.result.v1'|'mfp.store-kernel.capacity.read.result.v1',
     extra:Readonly<Record<string,unknown>>,
     parse:(value:NativeRecord,storeId:string)=>T,
   ):Promise<T>=>{
@@ -175,6 +177,15 @@ export function createMfpCanonicalOrderNativeAuthority(
         const order=validateMfpCanonicalOrder(structuredClone(value.order) as unknown as MfpCanonicalOrder);
         if(order.orderId!==orderId)throw new Error('MFP_ORDER_READBACK_INVALID');
         return order;
+      },
+    ),
+    readCapacity:()=>request(
+      'mfp.store-kernel.capacity.read.v1',
+      'mfp.store-kernel.capacity.read.result.v1',
+      {},
+      (value,storeId)=>{
+        if(value.schema!=='mfp.runtime-capacity.read.v1'||value.storeId!==storeId)throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+        return validateMfpRuntimeCapacityReadModel(structuredClone(value) as unknown as MfpRuntimeCapacityReadModel);
       },
     ),
   });

@@ -6,16 +6,17 @@ import {fileURLToPath} from 'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url));
 const runtimeRoot=path.resolve(here,'..');
 const customer=fs.readFileSync(path.join(runtimeRoot,'runtime/customer-cloud-intake.ts'),'utf8');
+const external=fs.readFileSync(path.resolve(runtimeRoot,'../../v3smt/src/external-domain.ts'),'utf8');
 const keeta=fs.readFileSync(path.join(runtimeRoot,'runtime/keeta-order-intake.ts'),'utf8');
 const smm=fs.readFileSync(path.join(runtimeRoot,'runtime/smm-lan-ingress.ts'),'utf8');
 const ui=fs.readFileSync(path.join(runtimeRoot,'presentation/RuntimeSoldoutWorkspace.tsx'),'utf8');
 
 describe('CAP4 remote-channel integration contract',()=>{
-  it('guards Customer order admission as FIRST_PARTY without a cloud quote admission path',()=>{
-    expect(customer).toContain('assertCapacityChannelAdmission');
-    expect((customer.match(/channel:'FIRST_PARTY'/g)??[]).length).toBe(1);
-    expect(customer).not.toContain('reconcileQuotes');
-    expect(customer).toContain('capacityEventsFromRuntime');
+  it('guards Customer order admission through canonical OWN_PLATFORM capacity before formal submit',()=>{
+    expect(customer).toContain("if(bridgeRow.bridgeKind==='CUSTOMER')continue");
+    expect(external).toContain('assertCanonicalChannelAccepting(input.intent,await input.authority.readCapacity())');
+    expect(external).toContain("intent.kind==='CUSTOMER'?pool.ownPlatformAccepting:pool.thirdPartyAccepting");
+    expect(external).toContain("commandType:intent.kind==='CUSTOMER'?'EXTERNAL_CUSTOMER_ORDER_ADMIT'");
   });
 
   it('guards Keeta canonical admission as THIRD_PARTY before local Formal Order creation',()=>{

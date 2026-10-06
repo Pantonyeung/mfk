@@ -146,6 +146,17 @@ export interface MfpCanonicalOrdersReadModel{
   readonly orders:readonly MfpCanonicalOrder[];
 }
 
+export interface MfpRuntimeCapacityReadModel{
+  readonly schema:'mfp.runtime-capacity.read.v1';
+  readonly storeId:string;
+  readonly businessDayId:string;
+  readonly businessDate:string;
+  readonly resetAt:string;
+  readonly revision:string|number;
+  readonly initialized:boolean;
+  readonly pools:readonly MfpCapacityPoolReadModel[];
+}
+
 export interface MfpOrderOperationsReadModel{
   readonly schema:'mfp.order-operations.read.v1';
   readonly storeId:string;
@@ -316,6 +327,37 @@ export function validateMfpOrderOperationsReadModel(value:MfpOrderOperationsRead
   return deepFreeze(value);
 }
 
+export function validateMfpRuntimeCapacityReadModel(value:MfpRuntimeCapacityReadModel):MfpRuntimeCapacityReadModel{
+  if(value.schema!=='mfp.runtime-capacity.read.v1')throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  requiredText(value.storeId,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  requiredText(value.businessDayId,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  requiredText(value.businessDate,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  instant(value.resetAt,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  validRevision(value.revision,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  if(typeof value.initialized!=='boolean'||!Array.isArray(value.pools))throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  if(!value.initialized&&value.pools.length)throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  const ids=new Set<string>();
+  for(const pool of value.pools){
+    if(!ids.add(requiredText(pool.poolId,'MFP_RUNTIME_CAPACITY_READBACK_INVALID')))throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    requiredText(pool.name,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    requiredText(pool.businessDayId,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    requiredText(pool.businessDate,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    instant(pool.resetAt,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    validRevision(pool.revision,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    if(pool.businessDayId!==value.businessDayId||pool.businessDate!==value.businessDate)throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    for(const amount of [pool.initialQuantity,pool.usedQuantity,pool.remainingQuantity,pool.thirdPartyThreshold,pool.ownPlatformThreshold,pool.overrideRemaining])minor(amount,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    if(!Array.isArray(pool.boundProductIds)||!Array.isArray(pool.consumptionByProduct)||!Array.isArray(pool.stoppedChannels)||!Array.isArray(pool.audit))throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    for(const productId of pool.boundProductIds)requiredText(productId,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    for(const row of pool.consumptionByProduct){
+      requiredText(row.productId,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+      minor(row.quantity,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    }
+    if(typeof pool.thirdPartyAccepting!=='boolean'||typeof pool.ownPlatformAccepting!=='boolean')throw new Error('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+    for(const channel of pool.stoppedChannels)requiredText(channel,'MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  }
+  return deepFreeze(value);
+}
+
 export function mfpOrderLane(source:MfpOrderSource):MfpOrderLane{
   if(['WALK_IN','PHONE','WHATSAPP'].includes(source))return 'DIRECT';
   return source==='MORE_FUN_APP'?'OWN_PLATFORM':'THIRD_PARTY';
@@ -385,6 +427,7 @@ export type MfpOrderOperation=
   |Readonly<OperationBase&{kind:'TRANSFER_TABLE';orderId:string;fromTableId:string;toTableId:string;expectedTableRevision:string|number}>
   |Readonly<OperationBase&{kind:'ADD_DINING_ITEMS';orderId:string;items:readonly Readonly<{productId:string;quantity:number}>[]}>
   |Readonly<OperationBase&{kind:'SET_AVAILABILITY';productIds:readonly string[];status:'AVAILABLE'|'SOLD_OUT'|'PAUSED'}>
+  |Readonly<OperationBase&{kind:'SET_CAPACITY_RUNTIME';poolId:string;enabled:boolean;initialQuantity:number}>
   |Readonly<OperationBase&{kind:'CORRECT_CAPACITY';poolId:string;remainingQuantity:number;reason:string}>
   |Readonly<OperationBase&{kind:'CREATE_CAPACITY_OVERRIDE';poolId:string;scope:string;quantity:number;reason:string}>;
 
@@ -397,6 +440,7 @@ type OrderOperationSecurity=Pick<MfpSecurityPort,'submitFrontlineFormalCommand'>
 export interface MfpOrderOperationsReadPort{
   readOrder(orderId:string):Promise<MfpCanonicalOrder|null>;
   readOrders?():Promise<MfpCanonicalOrdersReadModel>;
+  readCapacity?():Promise<MfpRuntimeCapacityReadModel>;
   readOperations?():Promise<MfpOrderOperationsReadModel>;
 }
 
@@ -469,6 +513,11 @@ function commandForOperation(operation:MfpOrderOperation){
       if(!productIds.length)throw new Error('MFP_AVAILABILITY_PRODUCT_REQUIRED');
       return {commandType:'RUNTIME_AVAILABILITY_SET',payload:{productIds,status:operation.status}};
     }
+    case 'SET_CAPACITY_RUNTIME':return {commandType:'CAPACITY_RUNTIME_SET',payload:{
+      poolId:requiredText(operation.poolId,'MFP_CAPACITY_POOL_ID_REQUIRED'),
+      enabled:operation.enabled===true,
+      initialQuantity:minor(operation.initialQuantity,'MFP_CAPACITY_QUANTITY_INVALID'),
+    }};
     case 'CORRECT_CAPACITY':return {commandType:'CAPACITY_POOL_CORRECT',payload:{poolId:requiredText(operation.poolId,'MFP_CAPACITY_POOL_ID_REQUIRED'),remainingQuantity:minor(operation.remainingQuantity,'MFP_CAPACITY_QUANTITY_INVALID'),reason:requiredText(operation.reason,'MFP_CAPACITY_REASON_REQUIRED')}};
     case 'CREATE_CAPACITY_OVERRIDE':return {commandType:'CAPACITY_OVERRIDE_CREATE',payload:{poolId:requiredText(operation.poolId,'MFP_CAPACITY_POOL_ID_REQUIRED'),scope:requiredText(operation.scope,'MFP_CAPACITY_SCOPE_REQUIRED'),quantity:positive(operation.quantity,'MFP_CAPACITY_OVERRIDE_QUANTITY_INVALID'),reason:requiredText(operation.reason,'MFP_CAPACITY_REASON_REQUIRED')}};
   }

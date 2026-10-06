@@ -41,6 +41,8 @@ export interface MfpCustomerExternalIntent extends MfpExternalIntentBase{
   readonly evidenceReview:MfpPaymentEvidenceReview;
   readonly createdAt:string;
   readonly items:readonly MfpCustomerExternalItem[];
+  /** Complete Customer cart projected into the existing formal quote intent shape. */
+  readonly formalIntent?:Readonly<Record<string,unknown>>;
 }
 
 export interface MfpKeetaExternalItem{
@@ -125,7 +127,7 @@ export interface MfpExternalReadModel{
 }
 
 export type MfpExternalAdapterAction=
-  |Readonly<{kind:'ACK_ACCEPTED';externalKind:MfpExternalIntent['kind'];identity:string;canonicalOrderId:string;providerMessageId?:string}>
+  |Readonly<{kind:'ACK_ACCEPTED';externalKind:MfpExternalIntent['kind'];identity:string;submissionId?:string;idempotencyKey?:string;canonicalOrderId:string;canonicalDisplay?:string;committedAt?:string;totalMinor?:number;providerMessageId?:string}>
   |Readonly<{kind:'CUSTOMER_EVIDENCE_REVIEW';submissionId:string;idempotencyKey:string;evidenceRef:string;evidenceReview:Exclude<MfpPaymentEvidenceReview,'NOT_REQUIRED'|'UNREVIEWED'>}>
   |Readonly<{kind:'CUSTOMER_PENDING_CANCEL';submissionId:string;idempotencyKey:string;reason:string}>
   |Readonly<{kind:'CUSTOMER_MODIFICATION_PROPOSE';submissionId:string;idempotencyKey:string;proposal:string}>
@@ -145,7 +147,7 @@ export type MfpExternalAdmissionOutcome=
   |Readonly<{state:'UNKNOWN';result:Extract<MfpStoreKernelResult,{state:'UNKNOWN'}>|Extract<MfpStoreKernelResult,{state:'COMMITTED'}>;order:null;ackState:null;readbackRequired:true}>;
 
 type ExternalSecurity=Pick<MfpSecurityPort,'submitFrontlineFormalCommand'>;
-type ExternalAuthority=MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOperations'>>;
+type ExternalAuthority=MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readCapacity'>>;
 
 function text(value:unknown,code:string,max=240){
   if(typeof value!=='string'||!value.trim()||value!==value.trim()||value.length>max)throw new Error(code);
@@ -195,6 +197,7 @@ function validatePendingIntent(intent:MfpExternalIntent){
   revision(intent.revision);
   externalIdentity(intent);
   if(intent.kind==='CUSTOMER'){
+    if(!intent.formalIntent||typeof intent.formalIntent!=='object'||Array.isArray(intent.formalIntent))throw new Error('MFP_CUSTOMER_FORMAL_INTENT_REQUIRED');
     if(intent.paymentMethod==='ELECTRONIC'&&(intent.evidenceReview!=='VERIFIED'||!intent.paymentEvidenceRef))throw new Error('MFP_CUSTOMER_PAYMENT_EVIDENCE_NOT_VERIFIED');
   }else{
     if(!Number.isSafeInteger(intent.providerShopId)||intent.providerShopId<1)throw new Error('MFP_KEETA_PROVIDER_SHOP_INVALID');
@@ -497,6 +500,7 @@ export function createMfpExternalCoordinator(input:{readonly transport:MfpExtern
   const listeners=new Set<()=>void>();
   let pending=false;
   let inFlight:Promise<void>|null=null;
+  let doorbellDisconnect:(()=>void)|null=null;
   let snapshot:MfpExternalCoordinatorSnapshot=Object.freeze({state:'IDLE',model:null,lastReadAt:null,lastError:null});
   const update=(patch:Partial<MfpExternalCoordinatorSnapshot>)=>{snapshot=Object.freeze({...snapshot,...patch});for(const listener of listeners)listener();};
   const request=()=>{
@@ -517,22 +521,47 @@ export function createMfpExternalCoordinator(input:{readonly transport:MfpExtern
     }).finally(()=>{if(inFlight===task)inFlight=null;});
     inFlight=task;return task;
   };
+  const disconnectDoorbell=()=>{
+    const disconnect=doorbellDisconnect;
+    doorbellDisconnect=null;
+    try{disconnect?.();}catch{}
+  };
+  const connectDoorbell=()=>{
+    disconnectDoorbell();
+    let active=true;
+    const disconnect=input.transport.connectDoorbell({
+      onDoorbell:event=>{void request().catch(()=>{});void event;},
+      onOffline(){
+        if(!active)return;
+        active=false;
+        doorbellDisconnect=null;
+        update({state:'OFFLINE'});
+      },
+    });
+    doorbellDisconnect=()=>{
+      if(!active)return;
+      active=false;
+      disconnect();
+    };
+    return disconnectDoorbell;
+  };
   const coordinator=Object.freeze({
     getSnapshot:()=>snapshot,
     subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener);};},
     startup:request,
-    networkOnline:request,
+    networkOnline(){connectDoorbell();return request();},
     manualRefresh:request,
     doorbellReceived(_event:Readonly<{type:string;payload?:unknown}>){return request();},
-    networkOffline(){update({state:'OFFLINE'});},
-    connectDoorbell(){return input.transport.connectDoorbell({onDoorbell:event=>{void request().catch(()=>{});void event;},onOffline(){coordinator.networkOffline();}});},
+    networkOffline(){disconnectDoorbell();update({state:'OFFLINE'});},
+    connectDoorbell,
   });
   return coordinator;
 }
 
-function assertCanonicalChannelAccepting(intent:MfpExternalIntent,model:Awaited<ReturnType<ExternalAuthority['readOperations']>>){
+function assertCanonicalChannelAccepting(intent:MfpExternalIntent,model:Awaited<ReturnType<ExternalAuthority['readCapacity']>>){
+  if(!model.initialized)throw new Error('MFP_RUNTIME_CAPACITY_UNINITIALIZED');
   const productIds=new Set(intent.productIds);
-  const pools=model.capacity.pools.filter(pool=>pool.boundProductIds.some(productId=>productIds.has(productId)));
+  const pools=model.pools.filter(pool=>pool.boundProductIds.some(productId=>productIds.has(productId)));
   const accepting=pools.every(pool=>intent.kind==='CUSTOMER'?pool.ownPlatformAccepting:pool.thirdPartyAccepting);
   if(!accepting)throw new Error(intent.kind==='CUSTOMER'?'MFP_CUSTOMER_CHANNEL_STOPPED':'MFP_KEETA_CHANNEL_STOPPED');
 }
@@ -547,7 +576,9 @@ function commandForIntent(intent:MfpExternalIntent,createdAt:string):Omit<MfpSto
       source:'MORE_FUN_APP',externalIdentity:externalIdentity(intent),submissionId:intent.submissionId,
       idempotencyKey:intent.idempotencyKey,serviceMode:intent.serviceMode,paymentMethod:intent.paymentMethod,
       paymentChannelId:intent.paymentChannelId,paymentEvidenceRef:intent.paymentEvidenceRef,
-      paymentEvidenceReview:intent.evidenceReview,productIds:Object.freeze([...intent.productIds]),
+      paymentEvidenceReview:intent.evidenceReview,customerDisplayName:intent.customerDisplayName,phone:intent.phone,
+      previewAmountMinor:intent.previewAmountMinor,customerMenuRevision:intent.revision,
+      intent:intent.formalIntent,productIds:Object.freeze([...intent.productIds]),
     }):Object.freeze({
       source:'KEETA',externalIdentity:externalIdentity(intent),providerShopId:intent.providerShopId,
       providerOrderId:intent.providerOrderId,providerMessageId:intent.providerMessageId,fingerprint:intent.fingerprint,
@@ -575,7 +606,7 @@ export function createMfpExternalAdmissionSession(input:{
     if(active)return active;
     if(terminal)return Promise.resolve(terminal);
     const task=(async()=>{
-      assertCanonicalChannelAccepting(input.intent,await input.authority.readOperations());
+      assertCanonicalChannelAccepting(input.intent,await input.authority.readCapacity());
       const result=await input.security.submitFrontlineFormalCommand(command);
       if(result.state==='REJECTED'){
         terminal=Object.freeze({state:'REJECTED',result,order:null,ackState:null});
@@ -592,7 +623,9 @@ export function createMfpExternalAdmissionSession(input:{
         try{
           const ack=await input.adapter.submitExternalAction(Object.freeze({
             kind:'ACK_ACCEPTED',externalKind:input.intent.kind,identity:externalIdentity(input.intent),
-            canonicalOrderId:order.orderId,
+            ...(input.intent.kind==='CUSTOMER'?{submissionId:input.intent.submissionId,idempotencyKey:input.intent.idempotencyKey}:{}),
+            canonicalOrderId:order.orderId,canonicalDisplay:order.displayNumber,committedAt:order.createdAt,
+            totalMinor:order.recognizedAmountMinor+order.outstandingAmountMinor,
             ...(input.intent.kind==='KEETA'?{providerMessageId:input.intent.providerMessageId}:{}),
           }));
           ackState=ack.state;

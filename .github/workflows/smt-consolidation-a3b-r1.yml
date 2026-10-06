@@ -38,7 +38,8 @@ jobs:
           grep -F "type:'pending-order'" v2local/src/App.tsx
           grep -F "PAYMENT_EVIDENCE_VERIFICATION_REQUIRED" v2local/src/runtime/local-runtime.ts
           grep -F "KEETA_DEFER_LIMIT_REACHED" v2local/src/runtime/local-runtime.ts
-          grep -F "initialFulfillmentLabel:'待處理'" v2local/src/runtime/customer-cloud-intake.ts
+          grep -F "if(bridgeRow.bridgeKind==='CUSTOMER')continue" v2local/src/runtime/customer-cloud-intake.ts
+          grep -F "EXTERNAL_CUSTOMER_ORDER_ADMIT" v3smt/src/external-domain.ts
           grep -F "PendingOrderReviewWorkspace" v2local/src/App.tsx
           ! grep -F "createOrder(" v2local/src/features/ordering/PendingOrderReviewWorkspace.tsx
           ! grep -F "printOrderOutputs(" v2local/src/features/ordering/PendingOrderReviewWorkspace.tsx
