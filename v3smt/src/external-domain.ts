@@ -147,7 +147,7 @@ export type MfpExternalAdmissionOutcome=
   |Readonly<{state:'UNKNOWN';result:Extract<MfpStoreKernelResult,{state:'UNKNOWN'}>|Extract<MfpStoreKernelResult,{state:'COMMITTED'}>;order:null;ackState:null;readbackRequired:true}>;
 
 type ExternalSecurity=Pick<MfpSecurityPort,'submitFrontlineFormalCommand'>;
-type ExternalAuthority=MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readOperations'>>;
+type ExternalAuthority=MfpOrderOperationsReadPort&Required<Pick<MfpOrderOperationsReadPort,'readCapacity'>>;
 
 function text(value:unknown,code:string,max=240){
   if(typeof value!=='string'||!value.trim()||value!==value.trim()||value.length>max)throw new Error(code);
@@ -558,9 +558,10 @@ export function createMfpExternalCoordinator(input:{readonly transport:MfpExtern
   return coordinator;
 }
 
-function assertCanonicalChannelAccepting(intent:MfpExternalIntent,model:Awaited<ReturnType<ExternalAuthority['readOperations']>>){
+function assertCanonicalChannelAccepting(intent:MfpExternalIntent,model:Awaited<ReturnType<ExternalAuthority['readCapacity']>>){
+  if(!model.initialized)throw new Error('MFP_RUNTIME_CAPACITY_UNINITIALIZED');
   const productIds=new Set(intent.productIds);
-  const pools=model.capacity.pools.filter(pool=>pool.boundProductIds.some(productId=>productIds.has(productId)));
+  const pools=model.pools.filter(pool=>pool.boundProductIds.some(productId=>productIds.has(productId)));
   const accepting=pools.every(pool=>intent.kind==='CUSTOMER'?pool.ownPlatformAccepting:pool.thirdPartyAccepting);
   if(!accepting)throw new Error(intent.kind==='CUSTOMER'?'MFP_CUSTOMER_CHANNEL_STOPPED':'MFP_KEETA_CHANNEL_STOPPED');
 }
@@ -605,7 +606,7 @@ export function createMfpExternalAdmissionSession(input:{
     if(active)return active;
     if(terminal)return Promise.resolve(terminal);
     const task=(async()=>{
-      assertCanonicalChannelAccepting(input.intent,await input.authority.readOperations());
+      assertCanonicalChannelAccepting(input.intent,await input.authority.readCapacity());
       const result=await input.security.submitFrontlineFormalCommand(command);
       if(result.state==='REJECTED'){
         terminal=Object.freeze({state:'REJECTED',result,order:null,ackState:null});
