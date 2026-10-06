@@ -119,16 +119,31 @@ export function createMfpCustomerFormalProviderBinding(input:{deviceId:DeviceIde
         const deviceId=requiredDevice(input.deviceId);
         const url=new URL('wss://admin.morefunos.com/api/admin-sync/events');
         url.searchParams.set('storeId',STORE_ID);url.searchParams.set('deviceId',deviceId);
-        const socket=new WebSocket(url.toString());
         const presenceUrl=new URL('wss://admin.morefunos.com/api/customer/smt/presence');
         presenceUrl.searchParams.set('storeId',STORE_ID);presenceUrl.searchParams.set('deviceId',deviceId);
-        const presence=new WebSocket(presenceUrl.toString());
+        const socket=new WebSocket(url.toString());
+        let presence:WebSocket|null=null;
+        let stopped=false;
+        const closeSocket=(target:WebSocket|null)=>{if(!target)return;try{target.close();}catch{}};
+        const markOffline=()=>{
+          if(stopped)return;
+          stopped=true;
+          closeSocket(presence);
+          closeSocket(socket);
+          callbacks.onOffline();
+        };
+        socket.addEventListener('open',()=>{
+          if(stopped||presence)return;
+          presence=new WebSocket(presenceUrl.toString());
+          presence.addEventListener('close',markOffline);
+          presence.addEventListener('error',markOffline);
+        });
         socket.addEventListener('message',event=>{
           try{const row=JSON.parse(String(event.data)) as Record<string,unknown>;if(row.type==='CUSTOMER_ORDER_AVAILABLE')callbacks.onDoorbell({type:'CUSTOMER_ORDER_AVAILABLE',payload:row});}catch{}
         });
-        socket.addEventListener('close',callbacks.onOffline);socket.addEventListener('error',callbacks.onOffline);
-        presence.addEventListener('close',callbacks.onOffline);presence.addEventListener('error',callbacks.onOffline);
-        return()=>{try{socket.close();}catch{}try{presence.close();}catch{}};
+        socket.addEventListener('close',markOffline);
+        socket.addEventListener('error',markOffline);
+        return()=>{if(stopped)return;stopped=true;closeSocket(presence);closeSocket(socket);};
       },
     }),
     adapter:Object.freeze({
