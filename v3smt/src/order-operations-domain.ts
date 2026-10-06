@@ -427,6 +427,7 @@ export type MfpOrderOperation=
   |Readonly<OperationBase&{kind:'TRANSFER_TABLE';orderId:string;fromTableId:string;toTableId:string;expectedTableRevision:string|number}>
   |Readonly<OperationBase&{kind:'ADD_DINING_ITEMS';orderId:string;items:readonly Readonly<{productId:string;quantity:number}>[]}>
   |Readonly<OperationBase&{kind:'SET_AVAILABILITY';productIds:readonly string[];status:'AVAILABLE'|'SOLD_OUT'|'PAUSED'}>
+  |Readonly<OperationBase&{kind:'SET_CAPACITY_RUNTIME';poolId:string;enabled:boolean;initialQuantity:number}>
   |Readonly<OperationBase&{kind:'CORRECT_CAPACITY';poolId:string;remainingQuantity:number;reason:string}>
   |Readonly<OperationBase&{kind:'CREATE_CAPACITY_OVERRIDE';poolId:string;scope:string;quantity:number;reason:string}>;
 
@@ -512,6 +513,11 @@ function commandForOperation(operation:MfpOrderOperation){
       if(!productIds.length)throw new Error('MFP_AVAILABILITY_PRODUCT_REQUIRED');
       return {commandType:'RUNTIME_AVAILABILITY_SET',payload:{productIds,status:operation.status}};
     }
+    case 'SET_CAPACITY_RUNTIME':return {commandType:'CAPACITY_RUNTIME_SET',payload:{
+      poolId:requiredText(operation.poolId,'MFP_CAPACITY_POOL_ID_REQUIRED'),
+      enabled:operation.enabled===true,
+      initialQuantity:minor(operation.initialQuantity,'MFP_CAPACITY_QUANTITY_INVALID'),
+    }};
     case 'CORRECT_CAPACITY':return {commandType:'CAPACITY_POOL_CORRECT',payload:{poolId:requiredText(operation.poolId,'MFP_CAPACITY_POOL_ID_REQUIRED'),remainingQuantity:minor(operation.remainingQuantity,'MFP_CAPACITY_QUANTITY_INVALID'),reason:requiredText(operation.reason,'MFP_CAPACITY_REASON_REQUIRED')}};
     case 'CREATE_CAPACITY_OVERRIDE':return {commandType:'CAPACITY_OVERRIDE_CREATE',payload:{poolId:requiredText(operation.poolId,'MFP_CAPACITY_POOL_ID_REQUIRED'),scope:requiredText(operation.scope,'MFP_CAPACITY_SCOPE_REQUIRED'),quantity:positive(operation.quantity,'MFP_CAPACITY_OVERRIDE_QUANTITY_INVALID'),reason:requiredText(operation.reason,'MFP_CAPACITY_REASON_REQUIRED')}};
   }
