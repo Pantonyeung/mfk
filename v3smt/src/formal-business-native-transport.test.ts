@@ -329,6 +329,47 @@ describe('MFK POS canonical order native read wiring',()=>{
     await expect(authority.readOrder('ORDER-1')).rejects.toThrow('MFP_ORDER_READBACK_INVALID');
   });
 
+
+  it('reads canonical runtime capacity and fails closed on malformed capacity state',async()=>{
+    let listener:(event:{data:unknown})=>void=()=>{};
+    let malformed=false;
+    const posted:Record<string,unknown>[]=[];
+    const bridge:MfpNativeBridge={
+      addEventListener(_type,value){listener=value;},removeEventListener(){},
+      postMessage(raw){
+        const request=JSON.parse(raw) as Record<string,unknown>;posted.push(request);
+        queueMicrotask(()=>listener({data:JSON.stringify({
+          protocolVersion:1,type:'mfp.store-kernel.capacity.read.result.v1',schema:'mfp.runtime-capacity.read.v1',
+          requestId:request.requestId,storeId:'MF01',readAt:'2026-10-06T02:00:00.000Z',
+          businessDayId:'BUSINESS-DAY-2026-10-06',businessDate:'2026-10-06',resetAt:'2026-10-06T21:00:00.000Z',
+          revision:4,initialized:true,
+          pools:[{
+            poolId:'CAP01',name:'紫米',businessDayId:'BUSINESS-DAY-2026-10-06',businessDate:'2026-10-06',
+            resetAt:'2026-10-06T21:00:00.000Z',revision:4,initialQuantity:150,usedQuantity:malformed?-1:20,
+            remainingQuantity:130,boundProductIds:['P1'],consumptionByProduct:[{productId:'P1',quantity:20}],
+            thirdPartyThreshold:0,ownPlatformThreshold:0,thirdPartyAccepting:true,ownPlatformAccepting:true,
+            stoppedChannels:[],overrideRemaining:0,audit:[],
+          }],
+        })}));
+      },
+    };
+    const authority=createMfpCanonicalOrderNativeAuthority({
+      identity:()=>({storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01'}),
+    },environment(bridge));
+
+    await expect(authority.readCapacity()).resolves.toMatchObject({
+      schema:'mfp.runtime-capacity.read.v1',revision:4,
+      pools:[{poolId:'CAP01',initialQuantity:150,usedQuantity:20,remainingQuantity:130}],
+    });
+    expect(posted[0]).toEqual({
+      protocolVersion:1,type:'mfp.store-kernel.capacity.read.v1',requestId:'mfp-order-read-request-1',
+      storeId:'MF01',deviceId:'PAD-01',staffSessionRef:'SESSION-01',
+    });
+
+    malformed=true;
+    await expect(authority.readCapacity()).rejects.toThrow('MFP_RUNTIME_CAPACITY_READBACK_INVALID');
+  });
+
   it('fails closed on cross-store list response instead of accepting another store identity',async()=>{
     let listener:(event:{data:unknown})=>void=()=>{};
     const bridge:MfpNativeBridge={
