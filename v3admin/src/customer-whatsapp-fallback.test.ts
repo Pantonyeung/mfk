@@ -1,0 +1,53 @@
+import {describe,expect,it} from 'vitest';
+import {markWhatsAppFallback,shouldApplyFormalResult} from '../../v2customer/src/whatsapp-fallback-state.ts';
+import {buildWhatsAppFallbackMessage} from '../../v2customer/src/whatsapp-fallback.ts';
+import type {CustomerPendingIntent,CustomerWhatsAppFallback} from '../../v2customer/src/product-types.ts';
+
+const intent:CustomerPendingIntent={
+  submissionId:'CUSTOMER-1',
+  menuRevision:'R1',
+  idempotencyKey:'customer-order:CUSTOMER-1',
+  createdAt:'2026-10-06T00:00:00.000Z',
+  updatedAt:'2026-10-06T00:00:00.000Z',
+  state:'NOT_CONNECTED',
+  cart:[{
+    lineId:'L1',productId:'P1',productName:'飯團',quantity:2,selections:[],
+    createdAt:'2026-10-06T00:00:00.000Z',publishedUnitPriceMinor:4100,
+  }],
+  checkout:{name:'陳小姐',phone:'91234567',paymentMethod:'PAY_AT_STORE'},
+  publishedTotalMinor:8200,
+};
+
+const fallback:CustomerWhatsAppFallback={
+  enabled:true,
+  phone:'85260000000',
+  template:'取餐碼：{pickupCode}\n電話：{phone}\n{name}\n{items}\n總件數：{itemCount}\n總額：{total}\n{submissionId}\n{fallbackReference}',
+  retryAttempts:3,
+};
+
+describe('Customer WhatsApp terminal fallback',()=>{
+  it('locks the same submission into WhatsApp so a late formal result cannot be applied',()=>{
+    const locked=markWhatsAppFallback(intent,'2026-10-06T00:00:05.000Z');
+    expect(locked.state).toBe('WHATSAPP');
+    expect(locked.submissionId).toBe(intent.submissionId);
+    expect(locked.idempotencyKey).toBe(intent.idempotencyKey);
+    expect(shouldApplyFormalResult(locked)).toBe(false);
+  });
+
+  it('keeps non-WhatsApp submissions eligible for their original formal result',()=>{
+    expect(shouldApplyFormalResult(intent)).toBe(true);
+  });
+
+  it('uses phone last four digits as pickup code and emits no reference code',()=>{
+    const message=buildWhatsAppFallbackMessage({
+      fallback,cart:intent.cart,checkout:intent.checkout,quote:null,
+      publishedTotalMinor:intent.publishedTotalMinor,pickupCode:'4567',
+    });
+    expect(message).toContain('取餐碼：4567');
+    expect(message).toContain('電話：91234567');
+    expect(message).toContain('總件數：2');
+    expect(message).toContain('總額：HK$82.00');
+    expect(message).not.toContain('CUSTOMER-1');
+    expect(message).not.toMatch(/參考碼|fallbackReference|submissionId/);
+  });
+});

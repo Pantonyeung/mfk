@@ -3,7 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {CustomerRuntimeStore} from '../customer-runtime.ts';
 import {createCloudCustomerRuntimePort} from '../../v2customer/src/cloud-runtime.ts';
 
-function storeWith(values:Record<string,unknown>={}){
+function storeWith(values:Record<string,unknown>={},connected=true){
   const data=new Map(Object.entries(values));
   return new CustomerRuntimeStore({
     storage:{
@@ -11,6 +11,7 @@ function storeWith(values:Record<string,unknown>={}){
       put:async(key:string,value:unknown)=>{data.set(key,value);},
       list:async()=>new Map(),
     },
+    getWebSockets:()=>connected?[{}]:[],
   },{});
 }
 
@@ -43,19 +44,28 @@ describe('Customer idle readiness hotfix',()=>{
     expect(response.status).toBe(200);
     expect(body).toMatchObject({
       reachable:true,
-      reachabilitySource:'CUSTOMER_RUNTIME_HTTP',
+      reachabilitySource:'MFP_CUSTOMER_PRESENCE_WS',
     });
     expect(Number(body.ageMs)).toBeGreaterThan(15_000);
     vi.useRealTimers();
   });
 
-  it('does not require a manual refresh or any previous pull to report a reachable intake runtime',async()=>{
+  it('does not require a manual refresh or any previous pull while the authenticated MFP presence socket is connected',async()=>{
     const response=await storeWith().fetch(new Request('https://internal/public/channel-health'));
     expect(await response.json()).toMatchObject({
       reachable:true,
-      reachabilitySource:'CUSTOMER_RUNTIME_HTTP',
+      reachabilitySource:'MFP_CUSTOMER_PRESENCE_WS',
       ageMs:null,
       lastOrderPull:null,
+    });
+  });
+
+  it('reports cloud-up/store-down as unreachable when no authenticated MFP presence socket exists',async()=>{
+    const response=await storeWith({},false).fetch(new Request('https://internal/public/channel-health'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      reachable:false,
+      reachabilitySource:'MFP_CUSTOMER_PRESENCE_WS',
     });
   });
 
@@ -66,7 +76,7 @@ describe('Customer idle readiness hotfix',()=>{
     vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
       const url=String(input);calls.push(url);
       if(url.includes('/api/customer/channel-health')){
-        return new Response(JSON.stringify({reachable:true,reachabilitySource:'CUSTOMER_RUNTIME_HTTP'}),{status:200,headers:{'content-type':'application/json'}});
+        return new Response(JSON.stringify({reachable:true,reachabilitySource:'MFP_CUSTOMER_PRESENCE_WS'}),{status:200,headers:{'content-type':'application/json'}});
       }
       if(url.includes('/api/customer/orders/submit')){
         bodies.push(String(init?.body||''));
@@ -96,8 +106,11 @@ describe('Customer idle readiness hotfix',()=>{
   it('introduces no interval, heartbeat or periodic order-pull workaround',()=>{
     const client=readFileSync(new URL('../../v2customer/src/cloud-runtime.ts',import.meta.url),'utf8');
     const server=readFileSync(new URL('../customer-runtime.ts',import.meta.url),'utf8');
+    const provider=readFileSync(new URL('../../v3smt/src/customer-formal-provider.ts',import.meta.url),'utf8');
     expect(client).not.toMatch(/setInterval\s*\(/);
     expect(client).not.toMatch(/\/smt\/orders\/pending/);
     expect(server).not.toMatch(/const\s+reachable\s*=\s*ageMs[^\n]*15000/);
+    expect(server).toMatch(/getWebSockets/);
+    expect(provider).toMatch(/\/api\/customer\/smt\/presence/);
   });
 });

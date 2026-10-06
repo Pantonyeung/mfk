@@ -252,10 +252,9 @@ export interface CustomerPendingIntent {
   readonly idempotencyKey:string;
   readonly createdAt:string;
   readonly updatedAt:string;
-  readonly state:'DRAFT'|'NOT_CONNECTED'|'PENDING'|'UNKNOWN'|'REJECTED'|'DELIVERED';
+  readonly state:'DRAFT'|'NOT_CONNECTED'|'PENDING'|'UNKNOWN'|'REJECTED'|'DELIVERED'|'WHATSAPP';
   readonly cart:readonly CustomerCartLine[];
   readonly checkout:CustomerCheckoutDraft;
-  readonly fallbackReference:string;
   readonly publishedTotalMinor?:number;
   readonly canonicalOrderId?:string;
   readonly canonicalDisplay?:string;

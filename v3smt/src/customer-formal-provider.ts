@@ -120,11 +120,15 @@ export function createMfpCustomerFormalProviderBinding(input:{deviceId:DeviceIde
         const url=new URL('wss://admin.morefunos.com/api/admin-sync/events');
         url.searchParams.set('storeId',STORE_ID);url.searchParams.set('deviceId',deviceId);
         const socket=new WebSocket(url.toString());
+        const presenceUrl=new URL('wss://admin.morefunos.com/api/customer/smt/presence');
+        presenceUrl.searchParams.set('storeId',STORE_ID);presenceUrl.searchParams.set('deviceId',deviceId);
+        const presence=new WebSocket(presenceUrl.toString());
         socket.addEventListener('message',event=>{
           try{const row=JSON.parse(String(event.data)) as Record<string,unknown>;if(row.type==='CUSTOMER_ORDER_AVAILABLE')callbacks.onDoorbell({type:'CUSTOMER_ORDER_AVAILABLE',payload:row});}catch{}
         });
         socket.addEventListener('close',callbacks.onOffline);socket.addEventListener('error',callbacks.onOffline);
-        return()=>{try{socket.close();}catch{}};
+        presence.addEventListener('close',callbacks.onOffline);presence.addEventListener('error',callbacks.onOffline);
+        return()=>{try{socket.close();}catch{}try{presence.close();}catch{}};
       },
     }),
     adapter:Object.freeze({

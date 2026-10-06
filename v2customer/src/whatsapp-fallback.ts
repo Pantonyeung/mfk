@@ -13,7 +13,6 @@ export function buildWhatsAppFallbackMessage(input:{
   checkout:CustomerCheckoutDraft;
   quote:CustomerQuoteSnapshot|null;
   publishedTotalMinor?:number;
-  fallbackReference?:string;
   pickupCode?:string;
 }){
   const items=input.cart.map(line=>{
@@ -31,8 +30,9 @@ export function buildWhatsAppFallbackMessage(input:{
     '{phone}':input.checkout.phone.trim()||'未提供',
     '{items}':items||'未有餐點',
     '{total}':Number.isSafeInteger(Number(input.publishedTotalMinor))?money(Number(input.publishedTotalMinor)):input.quote?money(input.quote.totalMinor):'待確認',
-    '{fallbackReference}':input.fallbackReference||'未建立',
-    '{submissionId}':input.fallbackReference||'未建立',
+    '{fallbackReference}':'',
+    '{submissionId}':'',
+    '{itemCount}':String(input.cart.reduce((sum,line)=>sum+line.quantity,0)),
     '{pickupCode}':input.pickupCode||'未提供',
     '{paymentMethod}':input.checkout.paymentMethod==='ELECTRONIC'?(input.checkout.paymentChannelLabel||'電子支付'):'到店付款',
     '{paymentStatus}':input.checkout.paymentMethod==='ELECTRONIC'
@@ -41,7 +41,8 @@ export function buildWhatsAppFallbackMessage(input:{
   };
   let message=input.fallback.template;
   for(const [key,value] of Object.entries(values))message=message.split(key).join(value);
-  return message;
+  return message
+    .split('\n').map(line=>line.trimEnd()).filter(line=>line.trim()&&!/參考碼/.test(line)).join('\n');
 }
 
 export function buildWhatsAppFallbackUrl(input:{
@@ -50,7 +51,6 @@ export function buildWhatsAppFallbackUrl(input:{
   checkout:CustomerCheckoutDraft;
   quote:CustomerQuoteSnapshot|null;
   publishedTotalMinor?:number;
-  fallbackReference?:string;
   pickupCode?:string;
 }){
   const digits=input.fallback.phone.replace(/\D/g,'');
