@@ -27,7 +27,7 @@ test('UI5 exposes only canonical submit and waiting routes after UI4 review',()=
 test('one reviewed Checkout Intent gets one stable submission identity and idempotency key',()=>{
   assert.match(persistence,/const submissionId=createCustomerSubmissionId\(\)/);
   assert.match(persistence,/idempotencyKey:`customer-order:\$\{submissionId\}`/);
-  assert.match(persistence,/fallbackReference:createCustomerFallbackReference\(\)/);
+  assert.doesNotMatch(persistence,/fallbackReference|createCustomerFallbackReference/);
   assert.match(app,/const intent=same\?\?createCustomerPendingIntent/);
   assert.match(app,/if\(!same\)saveIntent\(intent\)/);
   assert.match(app,/openSubmitRoute\(intent\.submissionId\)/);
