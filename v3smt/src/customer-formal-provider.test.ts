@@ -1,5 +1,5 @@
-import {describe,expect,it} from 'vitest';
-import {customerCloudIntentToFormalDraft} from './customer-formal-provider.ts';
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {createMfpCustomerFormalProviderBinding,customerCloudIntentToFormalDraft} from './customer-formal-provider.ts';
 import type {MfkCustomerOrderIntent} from '../../contracts/customer-cloud-v1.ts';
 
 describe('Customer production formal provider projection',()=>{
@@ -29,5 +29,46 @@ describe('Customer production formal provider projection',()=>{
     ]});
     expect(JSON.stringify(formal)).not.toContain('publishedUnitPriceMinor');
     expect(JSON.stringify(formal)).not.toContain('publishedAdjustmentMinor');
+  });
+});
+
+
+afterEach(()=>vi.unstubAllGlobals());
+
+describe('Customer order-event readiness binding',()=>{
+  it('opens presence only after the order-event socket opens, then drops presence when order-event dies',()=>{
+    type Listener=(event?:{data?:unknown})=>void;
+    class FakeWebSocket{
+      static instances:FakeWebSocket[]=[];
+      readonly listeners=new Map<string,Listener[]>();
+      readonly url:string;
+      closed=false;
+      constructor(url:string){this.url=url;FakeWebSocket.instances.push(this);}
+      addEventListener(type:string,listener:Listener){
+        const rows=this.listeners.get(type)??[];
+        rows.push(listener);this.listeners.set(type,rows);
+      }
+      emit(type:string,event:{data?:unknown}={}){
+        for(const listener of this.listeners.get(type)??[])listener(event);
+      }
+      close(){this.closed=true;}
+    }
+    vi.stubGlobal('WebSocket',FakeWebSocket);
+    const onOffline=vi.fn();
+    const binding=createMfpCustomerFormalProviderBinding({deviceId:()=> 'DEVICE-1'});
+    const disconnect=binding.transport.connectDoorbell({onDoorbell:vi.fn(),onOffline});
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    const eventSocket=FakeWebSocket.instances[0]!;
+    expect(eventSocket.url).toContain('/api/admin-sync/events');
+    eventSocket.emit('open');
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const presence=FakeWebSocket.instances[1]!;
+    expect(presence.url).toContain('/api/customer/smt/presence');
+    expect(presence.closed).toBe(false);
+
+    eventSocket.emit('close');
+    expect(presence.closed).toBe(true);
+    expect(onOffline).toHaveBeenCalledTimes(1);
+    disconnect();
   });
 });

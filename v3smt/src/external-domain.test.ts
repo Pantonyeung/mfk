@@ -420,6 +420,23 @@ describe('MFP V3 A8 external single-flight coordinator',()=>{
     expect(coordinator.getSnapshot().state).toBe('ATTENTION');
   });
 
+  it('rebuilds the Doorbell transport on networkOnline and closes the replaced socket without polling',async()=>{
+    const disconnects:ReturnType<typeof vi.fn>[]=[];
+    const connectDoorbell=vi.fn(()=>{
+      const disconnect=vi.fn();
+      disconnects.push(disconnect);
+      return disconnect;
+    });
+    const coordinator=createMfpExternalCoordinator({transport:{readExternal:vi.fn(async()=>externalModel()),connectDoorbell}});
+    const stop=coordinator.connectDoorbell();
+    expect(connectDoorbell).toHaveBeenCalledTimes(1);
+    await coordinator.networkOnline();
+    expect(connectDoorbell).toHaveBeenCalledTimes(2);
+    expect(disconnects[0]).toHaveBeenCalledTimes(1);
+    stop();
+    expect(disconnects[1]).toHaveBeenCalledTimes(1);
+  });
+
   it('treats Doorbell payload as notification only',async()=>{
     const readExternal=vi.fn(async()=>externalModel());
     const coordinator=createMfpExternalCoordinator({transport:{readExternal,connectDoorbell:()=>()=>undefined}});

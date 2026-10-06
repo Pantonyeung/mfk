@@ -500,6 +500,7 @@ export function createMfpExternalCoordinator(input:{readonly transport:MfpExtern
   const listeners=new Set<()=>void>();
   let pending=false;
   let inFlight:Promise<void>|null=null;
+  let doorbellDisconnect:(()=>void)|null=null;
   let snapshot:MfpExternalCoordinatorSnapshot=Object.freeze({state:'IDLE',model:null,lastReadAt:null,lastError:null});
   const update=(patch:Partial<MfpExternalCoordinatorSnapshot>)=>{snapshot=Object.freeze({...snapshot,...patch});for(const listener of listeners)listener();};
   const request=()=>{
@@ -520,15 +521,39 @@ export function createMfpExternalCoordinator(input:{readonly transport:MfpExtern
     }).finally(()=>{if(inFlight===task)inFlight=null;});
     inFlight=task;return task;
   };
+  const disconnectDoorbell=()=>{
+    const disconnect=doorbellDisconnect;
+    doorbellDisconnect=null;
+    try{disconnect?.();}catch{}
+  };
+  const connectDoorbell=()=>{
+    disconnectDoorbell();
+    let active=true;
+    const disconnect=input.transport.connectDoorbell({
+      onDoorbell:event=>{void request().catch(()=>{});void event;},
+      onOffline(){
+        if(!active)return;
+        active=false;
+        doorbellDisconnect=null;
+        update({state:'OFFLINE'});
+      },
+    });
+    doorbellDisconnect=()=>{
+      if(!active)return;
+      active=false;
+      disconnect();
+    };
+    return disconnectDoorbell;
+  };
   const coordinator=Object.freeze({
     getSnapshot:()=>snapshot,
     subscribe(listener:()=>void){listeners.add(listener);return()=>{listeners.delete(listener);};},
     startup:request,
-    networkOnline:request,
+    networkOnline(){connectDoorbell();return request();},
     manualRefresh:request,
     doorbellReceived(_event:Readonly<{type:string;payload?:unknown}>){return request();},
-    networkOffline(){update({state:'OFFLINE'});},
-    connectDoorbell(){return input.transport.connectDoorbell({onDoorbell:event=>{void request().catch(()=>{});void event;},onOffline(){coordinator.networkOffline();}});},
+    networkOffline(){disconnectDoorbell();update({state:'OFFLINE'});},
+    connectDoorbell,
   });
   return coordinator;
 }
