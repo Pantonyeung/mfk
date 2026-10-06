@@ -22,7 +22,7 @@ import {
   type MfpKeetaExternalIntent,
   type MfpKeetaLifecycleEvent,
 } from './external-domain.ts';
-import type {MfpCanonicalOrder,MfpOrderOperationsReadModel} from './order-operations-domain.ts';
+import type {MfpCanonicalOrder,MfpOrderOperationsReadModel,MfpRuntimeCapacityReadModel} from './order-operations-domain.ts';
 import type {MfpSecurityPort} from './security-port.ts';
 import {
   MFP_STORE_KERNEL_RESULT_SCHEMA,
@@ -86,6 +86,12 @@ const operations=():MfpOrderOperationsReadModel=>({
   etaPolicy:{revision:1,workloadBands:Object.freeze([{minimumActive:0,etaMinutes:10}]),diningWarningMinutes:30},
 });
 
+const capacityRead=():MfpRuntimeCapacityReadModel=>({
+  schema:'mfp.runtime-capacity.read.v1',storeId:'MF01',
+  businessDayId:'BD-1',businessDate:'2026-10-02',resetAt:'2026-10-03T06:00:00.000Z',
+  revision:1,initialized:true,pools:operations().capacity.pools,
+});
+
 function harness(){
   const orders=new Map<string,MfpCanonicalOrder>();
   const submitCommand=vi.fn(async command=>{
@@ -100,7 +106,7 @@ function harness(){
   }});
   const security={submitFrontlineFormalCommand:command=>port.submitFormalCommand({...command,deviceId:'PAD-1',staffSessionRef:'SESSION-1'})} as Pick<MfpSecurityPort,'submitFrontlineFormalCommand'>;
   const adapter={submitExternalAction:vi.fn(async()=>Object.freeze({state:'ACKNOWLEDGED' as const}))};
-  const authority={readOrder:vi.fn(async(orderId:string)=>orders.get(orderId)??null),readOperations:vi.fn(async()=>operations())};
+  const authority={readOrder:vi.fn(async(orderId:string)=>orders.get(orderId)??null),readCapacity:vi.fn(async()=>capacityRead())};
   return {orders,submitCommand,security,adapter,authority};
 }
 
@@ -385,7 +391,7 @@ describe('MFP V3 A8 canonical channel thresholds',()=>{
     const existing=canonicalOrder('EXISTING','MORE_FUN_APP');h.orders.set(existing.orderId,existing);
     const stopped=operations();
     const pool={...stopped.capacity.pools[0]!,[flag]:false};
-    h.authority.readOperations.mockResolvedValue({...stopped,orders:[existing],capacity:{revision:2,pools:[pool]}});
+    h.authority.readCapacity.mockResolvedValue({...capacityRead(),revision:2,pools:[pool]});
     const session=createMfpExternalAdmissionSession({intent:kind==='CUSTOMER'?customer:keeta,security:h.security,authority:h.authority,adapter:h.adapter});
     await expect(session.accept()).rejects.toThrow(kind==='CUSTOMER'?'MFP_CUSTOMER_CHANNEL_STOPPED':'MFP_KEETA_CHANNEL_STOPPED');
     expect(h.orders.get('EXISTING')).toBe(existing);expect(h.submitCommand).not.toHaveBeenCalled();
