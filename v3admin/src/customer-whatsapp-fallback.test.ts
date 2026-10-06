@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {markWhatsAppFallback,shouldApplyFormalResult} from '../../v2customer/src/whatsapp-fallback-state.ts';
+import {markWhatsAppFallback,shouldApplyDurableFormalResult,shouldApplyFormalResult} from '../../v2customer/src/whatsapp-fallback-state.ts';
 import {buildWhatsAppFallbackMessage} from '../../v2customer/src/whatsapp-fallback.ts';
 import {readCustomerLocalWorkspace,writeCustomerLocalWorkspace} from '../../v2customer/src/persistence.ts';
 import type {CustomerPendingIntent,CustomerWhatsAppFallback} from '../../v2customer/src/product-types.ts';
@@ -28,6 +28,18 @@ const fallback:CustomerWhatsAppFallback={
 
 afterEach(()=>vi.unstubAllGlobals());
 
+function stubLocalWorkspace(){
+  const data=new Map<string,string>();
+  vi.stubGlobal('window',{localStorage:{
+    getItem:(key:string)=>data.get(key)??null,
+    setItem:(key:string,value:string)=>{data.set(key,value);},
+    removeItem:(key:string)=>{data.delete(key);},
+    clear:()=>data.clear(),
+    key:(index:number)=>[...data.keys()][index]??null,
+    get length(){return data.size;},
+  }});
+}
+
 describe('Customer WhatsApp terminal fallback',()=>{
   it('locks the same submission into WhatsApp so a late formal result cannot be applied',()=>{
     const locked=markWhatsAppFallback(intent,'2026-10-06T00:00:05.000Z');
@@ -39,15 +51,7 @@ describe('Customer WhatsApp terminal fallback',()=>{
 
 
   it('persists and reloads WhatsApp as a durable terminal state with the same formal identity',()=>{
-    const data=new Map<string,string>();
-    vi.stubGlobal('window',{localStorage:{
-      getItem:(key:string)=>data.get(key)??null,
-      setItem:(key:string,value:string)=>{data.set(key,value);},
-      removeItem:(key:string)=>{data.delete(key);},
-      clear:()=>data.clear(),
-      key:(index:number)=>[...data.keys()][index]??null,
-      get length(){return data.size;},
-    }});
+    stubLocalWorkspace();
     const locked=markWhatsAppFallback(intent,'2026-10-06T00:00:05.000Z');
     writeCustomerLocalWorkspace({
       cart:locked.cart,
@@ -62,6 +66,42 @@ describe('Customer WhatsApp terminal fallback',()=>{
       idempotencyKey:intent.idempotencyKey,
     });
     expect(restored&&shouldApplyFormalResult(restored)).toBe(false);
+  });
+
+  it('drops an in-flight UNKNOWN readback when WhatsApp becomes durable before response apply',()=>{
+    stubLocalWorkspace();
+    writeCustomerLocalWorkspace({
+      cart:intent.cart,checkout:intent.checkout,pendingIntents:[{...intent,state:'UNKNOWN'}],
+      preferences:{activeView:'orders',activeCategoryId:null},
+    });
+    const requestStarted=readCustomerLocalWorkspace().pendingIntents[0]!;
+    expect(shouldApplyFormalResult(requestStarted)).toBe(true);
+    const locked=markWhatsAppFallback(requestStarted,'2026-10-06T00:00:05.000Z');
+    writeCustomerLocalWorkspace({
+      cart:locked.cart,checkout:locked.checkout,pendingIntents:[locked],
+      preferences:{activeView:'orders',activeCategoryId:null},
+    });
+    expect(shouldApplyDurableFormalResult(intent.submissionId)).toBe(false);
+    expect(readCustomerLocalWorkspace().pendingIntents[0]?.state).toBe('WHATSAPP');
+  });
+
+  it('drops an in-flight DELIVERED confirmation when WhatsApp becomes durable before response apply',()=>{
+    stubLocalWorkspace();
+    writeCustomerLocalWorkspace({
+      cart:intent.cart,checkout:intent.checkout,pendingIntents:[{...intent,state:'UNKNOWN'}],
+      preferences:{activeView:'orders',activeCategoryId:null},
+    });
+    const requestStarted=readCustomerLocalWorkspace().pendingIntents[0]!;
+    const locked=markWhatsAppFallback(requestStarted,'2026-10-06T00:00:05.000Z');
+    writeCustomerLocalWorkspace({
+      cart:locked.cart,checkout:locked.checkout,pendingIntents:[locked],
+      preferences:{activeView:'orders',activeCategoryId:null},
+    });
+    expect(shouldApplyDurableFormalResult(intent.submissionId)).toBe(false);
+    const reloaded=readCustomerLocalWorkspace().pendingIntents[0]!;
+    expect(reloaded.state).toBe('WHATSAPP');
+    expect(reloaded.submissionId).toBe(intent.submissionId);
+    expect(reloaded.idempotencyKey).toBe(intent.idempotencyKey);
   });
 
   it('keeps non-WhatsApp submissions eligible for their original formal result',()=>{

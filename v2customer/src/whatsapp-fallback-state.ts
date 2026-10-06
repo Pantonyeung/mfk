@@ -1,3 +1,4 @@
+import {readCustomerLocalWorkspace} from './persistence';
 import type {CustomerPendingIntent} from './product-types.ts';
 
 export function markWhatsAppFallback(intent:CustomerPendingIntent,at=new Date().toISOString()):CustomerPendingIntent{
@@ -11,4 +12,13 @@ export function markWhatsAppFallback(intent:CustomerPendingIntent,at=new Date().
 
 export function shouldApplyFormalResult(intent:CustomerPendingIntent):boolean{
   return intent.state!=='WHATSAPP';
+}
+
+export function readDurableCustomerIntent(submissionId:string):CustomerPendingIntent|undefined{
+  return readCustomerLocalWorkspace().pendingIntents.find(item=>item.submissionId===submissionId);
+}
+
+export function shouldApplyDurableFormalResult(submissionId:string):boolean{
+  const latest=readDurableCustomerIntent(submissionId);
+  return !latest||shouldApplyFormalResult(latest);
 }
