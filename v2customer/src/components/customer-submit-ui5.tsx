@@ -82,15 +82,17 @@ export function SubmitUi5View({
   const probeAttempt=submitProbe?.attempt??(submitting?1:0);
   const probeTotal=submitProbe?.total??3;
   const state=intent.state;
-  const locked=state==='PENDING'||state==='UNKNOWN'||state==='NOT_CONNECTED'||state==='REJECTED'||state==='DELIVERED';
+  const locked=state==='PENDING'||state==='UNKNOWN'||state==='NOT_CONNECTED'||state==='REJECTED'||state==='DELIVERED'||state==='WHATSAPP';
 
   return <section className="page ui5-submit" data-ui5-route="submit" data-submit-state={state}>
     <header className="ui5-hero">
       <img className="ui5-brand-art-slot" src={CUSTOMER_FINAL_SOURCE.femaleIpSheet.url} alt="" aria-hidden="true" data-source-asset={CUSTOMER_FINAL_SOURCE.femaleIpSheet.sourceFile}/>
       <span>安全提交</span>
-      <h1>{state==='UNKNOWN'?'未收到即時回覆':state==='NOT_CONNECTED'?'可以轉用 WhatsApp':state==='REJECTED'?'需要重新確認餐點':submitting||state==='PENDING'?'正在送出訂單…':'準備送出今次訂單'}</h1>
+      <h1>{state==='UNKNOWN'?'未收到即時回覆':state==='WHATSAPP'?'已轉用 WhatsApp':state==='NOT_CONNECTED'?'可以轉用 WhatsApp':state==='REJECTED'?'需要重新確認餐點':submitting||state==='PENDING'?'正在送出訂單…':'準備送出今次訂單'}</h1>
       <p>{state==='UNKNOWN'
         ?'可能已經送達店舖；我哋只會確認原本嗰次落單，請勿重複提交。'
+        :state==='WHATSAPP'
+          ?'呢張訂單已鎖定為 WhatsApp 人工處理；即使系統恢復連線亦唔會再正式重送。'
         :state==='NOT_CONNECTED'
           ?'自動送單暫時未完成；唔會喺背景偷偷重複落單。'
           :state==='REJECTED'
@@ -100,8 +102,7 @@ export function SubmitUi5View({
 
     <section className="ui5-identity-boundary">
       <div><span>取餐碼</span><strong>{pickupCode??'----'}</strong><small>電話最後 4 位</small></div>
-      {state==='NOT_CONNECTED'?<div><span>人工參考碼</span><strong>{intent.fallbackReference}</strong><small>只用於 WhatsApp 人工救援</small></div>:null}
-      <p>取餐碼、流水號同人工參考碼用途不同；取餐時跟畫面提示出示即可。</p>
+      <p>WhatsApp 人工落單同正常落單都使用呢個取餐碼。</p>
     </section>
 
     <OrderSummary intent={intent}/>
@@ -139,9 +140,16 @@ export function SubmitUi5View({
       <span>WhatsApp 人工協助</span>
       <h2>自動接單暫時不可用</h2>
       <p>{intent.lastMessage??'自動送單暫時未完成，可以用 WhatsApp 聯絡店舖。'}</p>
-      <div><span>人工參考碼</span><strong>{intent.fallbackReference}</strong></div>
-      <ActionButton wide disabled={!fallbackAvailable} onClick={onFallback}>{fallbackAvailable?'打開 WhatsApp 人工落單':'店舖暫未設定 WhatsApp'}</ActionButton>
-      <small>轉用 WhatsApp 後，系統唔會喺背景再重複送單。</small>
+      <div><span>取餐碼</span><strong>{pickupCode??'----'}</strong></div>
+      <ActionButton wide disabled={!fallbackAvailable} onClick={onFallback}>{fallbackAvailable?'轉用 WhatsApp 提交':'店舖暫未設定 WhatsApp'}</ActionButton>
+      <small>撳下去後，呢張訂單會鎖定為 WhatsApp 處理；系統恢復連線亦唔會再正式重送。</small>
+    </section>:null}
+
+    {state==='WHATSAPP'?<section className="ui5-fallback" role="status">
+      <span>WhatsApp 人工處理</span>
+      <h2>已轉用 WhatsApp 提交</h2>
+      <p>呢張訂單已停止正式自動提交。請喺 WhatsApp 完成傳送，再由店員用電話同你確認。</p>
+      <div><span>取餐碼</span><strong>{pickupCode??'----'}</strong></div>
     </section>:null}
 
     {state==='REJECTED'?<section className="ui5-rejected" role="alert">
