@@ -28,7 +28,7 @@ const {publishedCartLine}=await import('../../v3customer/src/customer-model.ts')
 const {quotePublishedCart,publishedCartRepairs}=await import('../src/local-quote.ts');
 const {buildCurrentReorderCart}=await import('../src/reorder.ts');
 const {restoreCustomerComboSelectionState,selectedCustomerComboIntent,selectedCustomerOptions,
-  customerComboPublishedUnitMinor,configuredCustomerSelections,restoreCustomerOptionSelectionState}=await import('../src/selection.ts');
+  customerComboPublishedUnitMinor,configuredCustomerSelections,restoreCustomerOptionSelectionState,validateCustomerComboSelection}=await import('../src/selection.ts');
 const {customerReorderIntentFromCart}=await import('../../contracts/customer-cloud-v1.ts');
 const {ProductSheet}=await import('../src/components/product-sheet-ui3.tsx');
 
@@ -68,6 +68,13 @@ const history=(line,price=line.publishedUnitPriceMinor)=>({
   reorderPriceFacts:[{intentIndex:0,historicalPublishedUnitMinor:price}],
 });
 const reorder=(order,menu)=>buildCurrentReorderCart(order,menu,()=> 'NEW-LINE',()=> '2026-10-06T01:00:00.000Z');
+
+test('published DRINK addon may be omitted even when legacy group metadata says required min one',()=>{
+  const menu=menuFixture(),product=menu.products[0];
+  menu.comboPools.find(pool=>pool.poolId==='ADDON').addonKind='DRINK';
+  const result=validateCustomerComboSelection(product,menu,[]);
+  assert.equal(result.ok,true);
+});
 
 test('grouped main options charge once; legacy addon-only flat options retain the old amount',()=>{
   const menu=menuFixture(),product=menu.products[0],line=comboLine(menu);
