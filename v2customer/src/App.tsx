@@ -491,7 +491,8 @@ export function App(){
 
   const submit=async(routeIntent?:CustomerPendingIntent)=>{
     if(submitLockRef.current||submitting)return;
-    if(routeIntent&&(!shouldApplyDurableFormalResult(routeIntent.submissionId)||routeIntent.state!=='DRAFT'))return;
+    if(routeIntent&&routeIntent.state!=='DRAFT')return;
+    if(routeIntent&&!shouldApplyDurableFormalResult(routeIntent.submissionId))return;
     const intentCart=routeIntent?.cart??cart;
     const intentCheckout=routeIntent?.checkout??checkout;
     const intentMenuRevision=routeIntent?.menuRevision??String(menu?.revision||'');
