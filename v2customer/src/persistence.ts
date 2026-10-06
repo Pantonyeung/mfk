@@ -71,7 +71,7 @@ function normalizePendingIntent(value:unknown):CustomerPendingIntent|null{
   const idempotencyKey=typeof value.idempotencyKey==='string'?value.idempotencyKey:'';
   const createdAt=typeof value.createdAt==='string'?value.createdAt:'';
   const updatedAt=typeof value.updatedAt==='string'?value.updatedAt:createdAt;
-  const state=['DRAFT','NOT_CONNECTED','PENDING','UNKNOWN','REJECTED','DELIVERED'].includes(String(value.state))
+  const state=['DRAFT','NOT_CONNECTED','PENDING','UNKNOWN','REJECTED','DELIVERED','WHATSAPP'].includes(String(value.state))
     ?value.state as CustomerPendingIntent['state']
     :'DRAFT';
   if(!submissionId||!idempotencyKey||!createdAt)return null;
