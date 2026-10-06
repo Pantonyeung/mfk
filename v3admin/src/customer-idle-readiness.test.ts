@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {CustomerRuntimeStore} from '../customer-runtime.ts';
-import {createCloudCustomerRuntimePort} from '../../v2customer/src/cloud-runtime.ts';
+import {createCloudCustomerRuntimePort,probeOrderBackend} from '../../v2customer/src/cloud-runtime.ts';
 
 function storeWith(values:Record<string,unknown>={}){
   const data=new Map(Object.entries(values));
@@ -88,8 +88,8 @@ describe('Customer idle readiness hotfix',()=>{
   it('still blocks truthfully when the reachability request itself is disconnected',async()=>{
     vi.stubGlobal('window',{setTimeout,clearTimeout});
     vi.stubGlobal('fetch',vi.fn(async()=>{throw new TypeError('network unreachable');}));
-    const result=await createCloudCustomerRuntimePort().submitOrder!(intent);
-    expect(result.state).toBe('NOT_CONNECTED');
+    const result=await probeOrderBackend();
+    expect(result).toMatchObject({reachable:false,attempts:3});
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
